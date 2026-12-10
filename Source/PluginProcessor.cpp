@@ -138,7 +138,11 @@ void GOMBESMixAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
     }
 
     if (numSamples > 0)
-        reverb.processStereo (fxSendBus.getWritePointer (0), fxSendBus.getWritePointer (1), numSamples);
+    {
+        juce::dsp::AudioBlock<float> fxBlock (fxSendBus);
+        juce::dsp::ProcessContextReplacing<float> fxContext (fxBlock);
+        reverb.process (fxContext);
+    }
 
     bool masterMute = *apvts.getRawParameterValue ("mute_16") > 0.5f;
     float masterFader = masterMute ? 0.0f : *apvts.getRawParameterValue ("fader_16");
