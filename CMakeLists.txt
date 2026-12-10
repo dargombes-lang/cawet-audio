@@ -1,4 +1,3 @@
-
 cmake_minimum_required(VERSION 3.22)
 project(GOMBESMixPRO VERSION 1.0.0)
 
@@ -20,6 +19,8 @@ juce_add_plugin(GOMBESMixPRO
     FORMATS VST3 Standalone
     PRODUCT_NAME "GOMBESMix PRO"
 )
+
+juce_generate_juce_header(GOMBESMixPRO)
 
 target_sources(GOMBESMixPRO PRIVATE
     Source/PluginProcessor.cpp
