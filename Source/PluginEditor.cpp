@@ -1,3 +1,5 @@
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
 #include "PluginEditor.h"
 
 GOMBESMixAudioProcessorEditor::GOMBESMixAudioProcessorEditor (GOMBESMixAudioProcessor& p)
