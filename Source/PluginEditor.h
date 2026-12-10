@@ -1,7 +1,8 @@
 #pragma once
 #include <JuceHeader.h>
-#include "PluginProcessor.h"
 #include <array>
+
+class GOMBESMixAudioProcessor;
 
 class GOMBESMixAudioProcessorEditor : public juce::AudioProcessorEditor,
                                       private juce::Timer
@@ -32,7 +33,7 @@ private:
         float meterLevel = 0.0f;
     };
 
-    std::array<StripUI, GOMBESMixAudioProcessor::numChannels> strips;
+    std::array<StripUI, 16> strips;
     juce::Slider gainKnob, panKnob, fx1Knob;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> gainAttach, panAttach, fx1Attach;
 
