@@ -1,6 +1,5 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
-#include "PluginEditor.h"
 
 GOMBESMixAudioProcessorEditor::GOMBESMixAudioProcessorEditor (GOMBESMixAudioProcessor& p)
     : AudioProcessorEditor (&p), audioProcessor (p)
@@ -73,23 +72,20 @@ void GOMBESMixAudioProcessorEditor::paint (juce::Graphics& g)
 {
     g.fillAll (juce::Colour (0xff0c0e12));
 
-    // Upper Rack Unit
     auto rackArea = getLocalBounds().removeFromTop (210).reduced (8);
     g.setColour (juce::Colour (0xff171a21));
     g.fillRoundedRectangle (rackArea.toFloat(), 6.0f);
     g.setColour (juce::Colour (0xff343b48));
     g.drawRoundedRectangle (rackArea.toFloat(), 6.0f, 1.5f);
 
-    // Branding & 7-Segment Channel Display
     g.setColour (juce::Colours::white);
     g.setFont (juce::FontOptions (24.0f, juce::Font::bold));
-    g.drawText ("GOMBESMix PRO — ASIO / VST3 ENGINE", rackArea.reduced (16, 12), juce::Justification::topLeft);
+    g.drawText ("GOMBESMix PRO - ASIO / VST3 ENGINE", rackArea.reduced (16, 12), juce::Justification::topLeft);
 
     g.setColour (juce::Colour (0xffff2a2a));
     g.setFont (juce::FontOptions (42.0f, juce::Font::bold));
     g.drawText ("CH " + juce::String (selectedChannel + 1).paddedLeft ('0', 2), rackArea.reduced (16, 48), juce::Justification::topLeft);
 
-    // LED Meters per Channel
     for (int i = 0; i < GOMBESMixAudioProcessor::numChannels; ++i)
     {
         auto fBounds = strips[i].fader.getBounds();
