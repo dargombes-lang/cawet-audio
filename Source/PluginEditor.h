@@ -1,5 +1,3 @@
-#include "PluginProcessor.h"
-#include "PluginEditor.h"
 #pragma once
 #include <JuceHeader.h>
 #include <array>
