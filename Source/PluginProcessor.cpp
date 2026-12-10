@@ -31,25 +31,27 @@ juce::AudioProcessorValueTreeState::ParameterLayout GOMBESMixAudioProcessor::cre
 
 void GOMBESMixAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
-    juce::dsp::ProcessSpec spec { sampleRate, static_cast<juce::uint32> (samplesPerBlock), 1 };
+    juce::dsp::ProcessSpec monoSpec   { sampleRate, static_cast<juce::uint32> (samplesPerBlock), 1 };
+    juce::dsp::ProcessSpec stereoSpec { sampleRate, static_cast<juce::uint32> (samplesPerBlock), 2 };
+
     for (int i = 0; i < numChannels; ++i)
     {
-        lowEqL[i].prepare (spec);
-        lowEqR[i].prepare (spec);
-        highEqL[i].prepare (spec);
-        highEqR[i].prepare (spec);
+        lowEqL[i].prepare (monoSpec);
+        lowEqR[i].prepare (monoSpec);
+        highEqL[i].prepare (monoSpec);
+        highEqR[i].prepare (monoSpec);
         *lowEqL[i].coefficients  = *juce::dsp::IIR::Coefficients<float>::makeLowShelf  (sampleRate, 120.0f,  0.707f, 1.0f);
         *lowEqR[i].coefficients  = *juce::dsp::IIR::Coefficients<float>::makeLowShelf  (sampleRate, 120.0f,  0.707f, 1.0f);
         *highEqL[i].coefficients = *juce::dsp::IIR::Coefficients<float>::makeHighShelf (sampleRate, 8000.0f, 0.707f, 1.0f);
         *highEqR[i].coefficients = *juce::dsp::IIR::Coefficients<float>::makeHighShelf (sampleRate, 8000.0f, 0.707f, 1.0f);
     }
 
+    reverb.prepare (stereoSpec);
     reverbParams.roomSize = 0.65f;
     reverbParams.damping  = 0.45f;
     reverbParams.wetLevel = 0.35f;
     reverbParams.dryLevel = 0.0f;
     reverb.setParameters (reverbParams);
-    reverb.setSampleRate (sampleRate);
 }
 
 bool GOMBESMixAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -67,7 +69,6 @@ void GOMBESMixAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
     for (int ch = totalIn; ch < totalOut; ++ch)
         buffer.clear (ch, 0, numSamples);
 
-    // Terima MIDI CC dari Midiplus 4 Pro (CC 1..15 menggerakkan fader 1..15)
     for (const auto metadata : midiMessages)
     {
         const auto msg = metadata.getMessage();
@@ -93,7 +94,6 @@ void GOMBESMixAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
     juce::AudioBuffer<float> fxSendBus (2, numSamples);
     fxSendBus.clear();
 
-    // Proses 15 channel strip (CH 1..15)
     for (int i = 0; i < numChannels - 1; ++i)
     {
         auto idStr = juce::String (i + 1);
@@ -114,7 +114,7 @@ void GOMBESMixAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
         float panR = std::sin ((pan + 1.0f) * juce::MathConstants<float>::pi * 0.25f);
 
         float peak = 0.0f;
-        if (totalIn > 0 && i == 0) // Default routing input utama ke CH 1 (VOKAL/MAIN IN)
+        if (totalIn > 0 && i == 0)
         {
             const float* inL = buffer.getReadPointer (srcL);
             const float* inR = buffer.getReadPointer (srcR);
@@ -137,11 +137,9 @@ void GOMBESMixAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
         channelLevels[i].store (peak);
     }
 
-    // Proses Reverb Return (FX1)
     if (numSamples > 0)
         reverb.processStereo (fxSendBus.getWritePointer (0), fxSendBus.getWritePointer (1), numSamples);
 
-    // Master Fader (CH 16)
     bool masterMute = *apvts.getRawParameterValue ("mute_16") > 0.5f;
     float masterFader = masterMute ? 0.0f : *apvts.getRawParameterValue ("fader_16");
     float masterPeak = 0.0f;
