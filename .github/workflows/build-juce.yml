@@ -16,6 +16,10 @@ jobs:
       - name: Clone JUCE Framework
         run: git clone --depth 1 https://github.com/juce-framework/JUCE.git external/JUCE
 
+      - name: Download ASIO SDK Headers
+        run: |
+          git clone --depth 1 https://github.com/steinbergmedia/asiosdk.git external/asiosdk
+
       - name: Configure CMake
         run: cmake -B build
 
