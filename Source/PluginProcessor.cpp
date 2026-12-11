@@ -3,14 +3,17 @@
 
 GOMBESMixAudioProcessor::GOMBESMixAudioProcessor()
     : AudioProcessor (BusesProperties()
-                      .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
-                      .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+                      .withInput  ("Input",  juce::AudioChannelSet::discreteChannels (20), true)
+                      .withOutput ("Output", juce::AudioChannelSet::discreteChannels (20), true)),
       apvts (*this, nullptr, "PARAMETERS", createParameterLayout())
 {
-   formatManager.addFormat (std::make_unique<juce::VST3PluginFormat>()); 
+    formatManager.addFormat (std::make_unique<juce::VST3PluginFormat>());
 
-    for (auto& lvl : channelLevels)
-        lvl.store (0.0f);
+    for (auto& lvl : channelLevels)   lvl.store (0.0f);
+    for (auto& lvl : matrixRowLevels) lvl.store (0.0f);
+    for (auto& lvl : matrixColLevels) lvl.store (0.0f);
+
+    resetDefaultTUSBAudioMatrix();
 }
 
 GOMBESMixAudioProcessor::~GOMBESMixAudioProcessor()
@@ -21,6 +24,64 @@ GOMBESMixAudioProcessor::~GOMBESMixAudioProcessor()
             slot.reset();
 }
 
+void GOMBESMixAudioProcessor::resetDefaultTUSBAudioMatrix()
+{
+    for (int r = 0; r < matrixSize; ++r)
+    {
+        matrixOutGains[r].store (1.0f);
+        for (int c = 0; c < matrixSize; ++c)
+            routingMatrix[r][c].store (0.0f);
+    }
+
+    // Pemetaan diagonal & loopback persis seperti TUSBAudio Mixer Control Midiplus 4 Pro OTG:
+    // Row 0..3 (App Playback 1..4) -> Col 0..3 (Device Output 1..4)
+    for (int i = 0; i < 4; ++i)
+        routingMatrix[i][i].store (1.0f);
+
+    // Row 4..7 (Device Input 1..4) -> Col 4..7 (App Recording 1..4)
+    for (int i = 4; i < 8; ++i)
+        routingMatrix[i][i].store (1.0f);
+
+    // Row 8..9 (Virtual Playback 1..2) -> Col 14..15 (Virtual Recording 7..8)
+    routingMatrix[8][14].store (1.0f);
+    routingMatrix[9][15].store (1.0f);
+
+    // Row 10..11 (Virtual Playback 3..4) -> Col 0..1 (Device Output 1..2) & Col 16..17 (Virtual Rec 9..10)
+    routingMatrix[10][0].store (1.0f);
+    routingMatrix[11][1].store (1.0f);
+    routingMatrix[10][16].store (1.0f);
+    routingMatrix[11][17].store (1.0f);
+
+    // Row 12..13 (Virtual Playback 5..6) -> Col 18..19 (Virtual Recording 11..12)
+    routingMatrix[12][18].store (1.0f);
+    routingMatrix[13][19].store (1.0f);
+
+    // Row 14..15 (Virtual Playback 7..8) -> Col 0..1 (Device Output 1..2) & Col 8..9 (Virtual Rec 1..2)
+    routingMatrix[14][0].store (1.0f);
+    routingMatrix[15][1].store (1.0f);
+    routingMatrix[14][8].store (1.0f);
+    routingMatrix[15][9].store (1.0f);
+
+    // Row 16..19 (Virtual Playback 9..12) -> Col 10..13 (Virtual Recording 3..6)
+    for (int i = 0; i < 4; ++i)
+        routingMatrix[16 + i][10 + i].store (1.0f);
+}
+
+void GOMBESMixAudioProcessor::toggleMatrixCell (int row, int col)
+{
+    if (juce::isPositiveAndBelow (row, matrixSize) && juce::isPositiveAndBelow (col, matrixSize))
+    {
+        float cur = routingMatrix[row][col].load();
+        routingMatrix[row][col].store (cur > 0.5f ? 0.0f : 1.0f);
+    }
+}
+
+void GOMBESMixAudioProcessor::setMatrixOutputGain (int col, float linearGain)
+{
+    if (juce::isPositiveAndBelow (col, matrixSize))
+        matrixOutGains[col].store (juce::jlimit (0.0f, 1.5f, linearGain));
+}
+
 juce::AudioProcessorValueTreeState::ParameterLayout GOMBESMixAudioProcessor::createParameterLayout()
 {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
@@ -29,8 +90,26 @@ juce::AudioProcessorValueTreeState::ParameterLayout GOMBESMixAudioProcessor::cre
     {
         auto idStr = juce::String (i + 1);
 
-        params.push_back (std::make_unique<juce::AudioParameterInt>   (juce::ParameterID { "in_" + idStr, 1 },    "Input " + idStr,  1, 11, i < 4 ? (i + 1) : 11));
-        params.push_back (std::make_unique<juce::AudioParameterInt>   (juce::ParameterID { "out_" + idStr, 1 },   "Output " + idStr, 1, 9,  1));
+        // Input Mapping sesuai TUSBAudio Midiplus 4 Pro OTG:
+        // 1..4: Device Input 1..4 (Analog Mono)
+        // 5..6: Device Input 1+2 / 3+4 (Analog Stereo)
+        // 7: App Playback 1+2 (DAW)
+        // 8: Virtual Playback 1+2 (PC System)
+        // 9: Virtual Playback 3+4 (OTG / Stream)
+        // 10: Virtual Playback 7+8 (Loopback)
+        // 11: OFF
+        int defaultIn = 11;
+        if (i == 0) defaultIn = 1;       // CH 01 -> Device Input 1 (Vokal)
+        else if (i == 1) defaultIn = 2;  // CH 02 -> Device Input 2 (Inst)
+        else if (i == 2) defaultIn = 7;  // CH 03 -> App Playback 1+2
+        else if (i == 3) defaultIn = 8;  // CH 04 -> Virtual Playback 1+2 (OTG/PC)
+
+        int defaultOut = 1;
+        if (i == 0) defaultOut = 2;
+        else if (i == 2 || i == 3) defaultOut = 3;
+
+        params.push_back (std::make_unique<juce::AudioParameterInt>   (juce::ParameterID { "in_" + idStr, 1 },    "Input " + idStr,  1, 11, defaultIn));
+        params.push_back (std::make_unique<juce::AudioParameterInt>   (juce::ParameterID { "out_" + idStr, 1 },   "Output " + idStr, 1, 9,  defaultOut));
         params.push_back (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "gain_" + idStr, 1 },  "Gain " + idStr,   juce::NormalisableRange<float> (-24.0f, 24.0f, 0.1f), 0.0f));
         params.push_back (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "pan_" + idStr, 1 },   "Pan " + idStr,    juce::NormalisableRange<float> (-1.0f, 1.0f, 0.01f),  0.0f));
         params.push_back (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "fader_" + idStr, 1 }, "Fader " + idStr,  juce::NormalisableRange<float> (0.0f, 1.5f, 0.001f),   1.0f));
@@ -110,13 +189,43 @@ void GOMBESMixAudioProcessor::releaseResources()
 #ifndef JucePlugin_PreferredChannelConfigurations
 bool GOMBESMixAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
-    if (layouts.getMainOutputChannelSet() != juce::AudioChannelSet::mono()
-     && layouts.getMainOutputChannelSet() != juce::AudioChannelSet::stereo())
+    if (layouts.getMainOutputChannelSet().isDisabled())
         return false;
 
     return true;
 }
 #endif
+
+void GOMBESMixAudioProcessor::configureMidiplus4ProOTG (juce::AudioDeviceManager* deviceManager)
+{
+    if (deviceManager == nullptr)
+        return;
+
+    auto setup = deviceManager->getAudioDeviceSetup();
+
+    for (auto* type : deviceManager->getAvailableDeviceTypes())
+    {
+        type->scanForDevices();
+        auto outNames = type->getDeviceNames (false);
+        for (const auto& name : outNames)
+        {
+            if (name.containsIgnoreCase ("Midiplus") || name.containsIgnoreCase ("Studio 4") || name.containsIgnoreCase ("TUSBAudio"))
+            {
+                deviceManager->setCurrentAudioDeviceType (type->getTypeName(), true);
+                setup.outputDeviceName = name;
+                activeOutputDevice = name;
+                break;
+            }
+        }
+    }
+
+    setup.useDefaultInputChannels = false;
+    setup.useDefaultOutputChannels = false;
+    setup.inputChannels.setRange (0, matrixSize, true);
+    setup.outputChannels.setRange (0, matrixSize, true);
+
+    deviceManager->setAudioDeviceSetup (setup, true);
+}
 
 void GOMBESMixAudioProcessor::scanSystemVST3Plugins()
 {
@@ -264,11 +373,24 @@ void GOMBESMixAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
     auto totalNumOutputChannels = getTotalNumOutputChannels();
     const int numSamples = buffer.getNumSamples();
 
-    for (auto i = totalNumInputChannels; i < totalNumOutputChannels; ++i)
-        buffer.clear (i, 0, numSamples);
+    // 1. Siapkan 20 baris sumber input TUSBAudio (App Playback 1-4, Device Input 1-4, Virtual Playback 1-12)
+    juce::AudioBuffer<float> matrixSources (matrixSize, numSamples);
+    matrixSources.clear();
+    for (int r = 0; r < matrixSize; ++r)
+    {
+        if (r < totalNumInputChannels)
+            matrixSources.copyFrom (r, 0, buffer, r, 0, numSamples);
 
-    juce::AudioBuffer<float> mixOut (2, numSamples);
-    mixOut.clear();
+        matrixRowLevels[r].store (matrixSources.getMagnitude (r, 0, numSamples));
+    }
+
+    // 2. Proses 16 Channel DAW Mixer (Analog + Virtual + Sub-Group + Master)
+    juce::AudioBuffer<float> fx1Bus (2, numSamples), fx2Bus (2, numSamples), fx3Bus (2, numSamples);
+    juce::AudioBuffer<float> subBus1 (2, numSamples), subBus2 (2, numSamples), subBus3 (2, numSamples);
+    juce::AudioBuffer<float> masterBus (2, numSamples);
+    fx1Bus.clear(); fx2Bus.clear(); fx3Bus.clear();
+    subBus1.clear(); subBus2.clear(); subBus3.clear();
+    masterBus.clear();
 
     bool anySolo = false;
     for (int i = 0; i < 15; ++i)
@@ -281,10 +403,11 @@ void GOMBESMixAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
     }
 
     juce::AudioBuffer<float> chBuf (2, numSamples);
-    for (int ch = 0; ch < 15; ++ch)
+    for (int ch = 0; ch < 9; ++ch)
     {
         auto idStr = juce::String (ch + 1);
-        int inMode = static_cast<int> (apvts.getRawParameterValue ("in_" + idStr)->load());
+        int inMode  = static_cast<int> (apvts.getRawParameterValue ("in_" + idStr)->load());
+        int outMode = static_cast<int> (apvts.getRawParameterValue ("out_" + idStr)->load());
         bool isSolo = apvts.getRawParameterValue ("solo_" + idStr)->load() > 0.5f;
 
         if (inMode == 11 || (anySolo && ! isSolo))
@@ -294,32 +417,89 @@ void GOMBESMixAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
         }
 
         chBuf.clear();
-        if (totalNumInputChannels > 0)
-        {
-            int srcCh = (inMode - 1) % totalNumInputChannels;
-            chBuf.copyFrom (0, 0, buffer, srcCh, 0, numSamples);
-            int srcChR = (totalNumInputChannels > 1 && inMode >= 5) ? ((srcCh + 1) % totalNumInputChannels) : srcCh;
-            chBuf.copyFrom (1, 0, buffer, srcChR, 0, numSamples);
-        }
+        int srcRow = 0;
+        bool isStereo = false;
+
+        // Pemetaan baris sesuai TUSBAudio Mixer Control:
+        if (inMode >= 1 && inMode <= 4)       { srcRow = 4 + (inMode - 1); isStereo = false; } // Device Input 1..4 (Row 4..7)
+        else if (inMode == 5)                 { srcRow = 4; isStereo = true; }                 // Device Input 1+2
+        else if (inMode == 6)                 { srcRow = 6; isStereo = true; }                 // Device Input 3+4
+        else if (inMode == 7)                 { srcRow = 0; isStereo = true; }                 // App Playback 1+2 (Row 0..1)
+        else if (inMode == 8)                 { srcRow = 8; isStereo = true; }                 // Virtual Playback 1+2 (Row 8..9)
+        else if (inMode == 9)                 { srcRow = 10; isStereo = true; }                // Virtual Playback 3+4 (Row 10..11)
+        else if (inMode == 10)                { srcRow = 14; isStereo = true; }                // Virtual Playback 7+8 (Row 14..15)
+
+        chBuf.copyFrom (0, 0, matrixSources, srcRow, 0, numSamples);
+        int srcRowR = isStereo ? ((srcRow + 1) % matrixSize) : srcRow;
+        chBuf.copyFrom (1, 0, matrixSources, srcRowR, 0, numSamples);
 
         processChannelChain (ch, chBuf);
 
-        mixOut.addFrom (0, 0, chBuf, 0, 0, numSamples);
-        mixOut.addFrom (1, 0, chBuf, 1, 0, numSamples);
+        float s1 = apvts.getRawParameterValue ("fx1_" + idStr)->load();
+        float s2 = apvts.getRawParameterValue ("fx2_" + idStr)->load();
+        float s3 = apvts.getRawParameterValue ("fx3_" + idStr)->load();
+        if (s1 > 0.001f) { fx1Bus.addFrom (0, 0, chBuf, 0, 0, numSamples, s1); fx1Bus.addFrom (1, 0, chBuf, 1, 0, numSamples, s1); }
+        if (s2 > 0.001f) { fx2Bus.addFrom (0, 0, chBuf, 0, 0, numSamples, s2); fx2Bus.addFrom (1, 0, chBuf, 1, 0, numSamples, s2); }
+        if (s3 > 0.001f) { fx3Bus.addFrom (0, 0, chBuf, 0, 0, numSamples, s3); fx3Bus.addFrom (1, 0, chBuf, 1, 0, numSamples, s3); }
+
+        if (outMode == 2)      { subBus1.addFrom   (0, 0, chBuf, 0, 0, numSamples); subBus1.addFrom   (1, 0, chBuf, 1, 0, numSamples); }
+        else if (outMode == 3) { subBus2.addFrom   (0, 0, chBuf, 0, 0, numSamples); subBus2.addFrom   (1, 0, chBuf, 1, 0, numSamples); }
+        else if (outMode == 4) { subBus3.addFrom   (0, 0, chBuf, 0, 0, numSamples); subBus3.addFrom   (1, 0, chBuf, 1, 0, numSamples); }
+        else                   { masterBus.addFrom (0, 0, chBuf, 0, 0, numSamples); masterBus.addFrom (1, 0, chBuf, 1, 0, numSamples); }
     }
 
-    // Master Channel (index 15 / CH 16)
-    processChannelChain (15, mixOut);
+    // FX Returns (CH 10-12)
+    juce::AudioBuffer<float>* fxBuffers[3] = { &fx1Bus, &fx2Bus, &fx3Bus };
+    for (int f = 0; f < 3; ++f)
+    {
+        int ch = 9 + f;
+        processChannelChain (ch, *fxBuffers[f]);
+        masterBus.addFrom (0, 0, *fxBuffers[f], 0, 0, numSamples);
+        masterBus.addFrom (1, 0, *fxBuffers[f], 1, 0, numSamples);
+    }
 
-    if (totalNumOutputChannels >= 2)
+    // Sub-Group Buses (CH 13-15)
+    juce::AudioBuffer<float>* subBuffers[3] = { &subBus1, &subBus2, &subBus3 };
+    for (int b = 0; b < 3; ++b)
     {
-        buffer.copyFrom (0, 0, mixOut, 0, 0, numSamples);
-        buffer.copyFrom (1, 0, mixOut, 1, 0, numSamples);
+        int ch = 12 + b;
+        processChannelChain (ch, *subBuffers[b]);
+        masterBus.addFrom (0, 0, *subBuffers[b], 0, 0, numSamples);
+        masterBus.addFrom (1, 0, *subBuffers[b], 1, 0, numSamples);
     }
-    else if (totalNumOutputChannels == 1)
+
+    // Master Channel (CH 16)
+    processChannelChain (15, masterBus);
+
+    // Masukkan hasil Master Mixer ke Row 0..1 (App Playback 1..2) jika belum ada sinyal eksternal
+    if (matrixRowLevels[0].load() < 0.0001f)
+        matrixSources.addFrom (0, 0, masterBus, 0, 0, numSamples);
+    if (matrixRowLevels[1].load() < 0.0001f)
+        matrixSources.addFrom (1, 0, masterBus, 1, 0, numSamples);
+
+    // 3. Evaluasi 20x20 TUSBAudio Routing Matrix (Green 100% / Red 0% + Output Column Faders)
+    juce::AudioBuffer<float> matrixDest (matrixSize, numSamples);
+    matrixDest.clear();
+
+    for (int c = 0; c < matrixSize; ++c)
     {
-        buffer.copyFrom (0, 0, mixOut, 0, 0, numSamples);
+        for (int r = 0; r < matrixSize; ++r)
+        {
+            float cellGain = routingMatrix[r][c].load();
+            if (cellGain > 0.001f)
+                matrixDest.addFrom (c, 0, matrixSources, r, 0, numSamples, cellGain);
+        }
+
+        float colGain = matrixOutGains[c].load();
+        matrixDest.applyGain (c, 0, numSamples, colGain);
+        matrixColLevels[c].store (matrixDest.getMagnitude (c, 0, numSamples));
     }
+
+    // 4. Kirim ke output hardware Midiplus Studio 4 Pro OTG
+    buffer.clear();
+    int copyChannels = juce::jmin (totalNumOutputChannels, matrixSize);
+    for (int c = 0; c < copyChannels; ++c)
+        buffer.copyFrom (c, 0, matrixDest, c, 0, numSamples);
 }
 
 bool GOMBESMixAudioProcessor::hasEditor() const { return true; }
