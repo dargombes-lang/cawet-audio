@@ -1,1 +1,274 @@
-https://dargombes-lang.github.io/cawet-audio/
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GOMBESMix PRO | TUSBAudio Midiplus 4 Pro OTG</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, sans-serif; }
+  body { background: #0c0e12; color: #fff; padding: 10px; user-select: none; }
+  .top-rack {
+    background: #171a21; border: 1.5px solid #343b48; border-radius: 6px;
+    padding: 12px; display: grid; grid-template-columns: 330px 1fr 340px; gap: 12px; margin-bottom: 10px;
+  }
+  .title-sub { font-size: 13px; font-weight: bold; color: #cfd8dc; }
+  .title-ch { font-size: 22px; font-weight: bold; color: #ff2a2a; margin: 2px 0 8px; }
+  .insert-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .ins-btn {
+    background: #1f242e; border: 1px solid #343b48; color: #b0bec5; padding: 5px 6px;
+    font-size: 11px; text-align: left; border-radius: 3px; cursor: pointer;
+  }
+  .ins-btn.active { background: #1565c0; color: #fff; border-color: #42a5f5; }
+  .eq-panel { background: #12151c; border: 1px solid #262c3a; border-radius: 4px; padding: 8px; }
+  .eq-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 12px; }
+  .eq-bands { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; }
+  .eq-band { background: #181c26; padding: 6px 4px; border-radius: 4px; }
+  .eq-band label { display: block; font-size: 10px; color: #00e5ff; font-weight: bold; margin-bottom: 4px; }
+  .ctrl-panel { display: flex; flex-direction: column; justify-content: space-between; }
+  .btn-row { display: flex; gap: 4px; margin-bottom: 6px; }
+  .btn {
+    flex: 1; padding: 6px 8px; border: none; border-radius: 3px; color: #fff;
+    font-size: 11px; font-weight: bold; cursor: pointer;
+  }
+  .btn-blue { background: #00b0ff; }
+  .btn-green { background: #00c853; }
+  .btn-teal { background: #00897b; }
+  .btn-grey { background: #37474f; }
+  .btn-purple { background: #6a1b9a; }
+  .send-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; text-align: center; background: #12151c; padding: 8px 4px; border-radius: 4px; }
+  .send-item label { font-size: 10px; color: #cfd8dc; font-weight: bold; display: block; margin-bottom: 4px; }
+  input[type=range] { width: 100%; accent-color: #00e5ff; cursor: pointer; }
+
+  /* Mixer Strips */
+  .mixer-wrap { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 6px; }
+  .strip {
+    min-width: 96px; flex: 1; background: #131720; border: 1px solid #262c3a;
+    border-radius: 4px; padding: 5px; display: flex; flex-direction: column; gap: 4px;
+  }
+  .strip.selected { background: #1d2432; border-color: #00c853; }
+  .ch-name {
+    font-size: 10px; font-weight: bold; text-align: center; padding: 4px 2px;
+    border-radius: 2px; background: #0d0f14; white-space: nowrap; overflow: hidden;
+  }
+  .ch-name.fx { background: #2b1e4a; }
+  .ch-name.bus { background: #123842; }
+  .ch-name.extra { background: #2a2f3a; }
+  select {
+    width: 100%; background: #1b202c; color: #eceff1; border: 1px solid #343b48;
+    font-size: 10px; padding: 2px; border-radius: 2px;
+  }
+  .pot-row { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; text-align: center; background: #0e1118; padding: 4px; border-radius: 3px; }
+  .pot-row span { font-size: 9px; font-weight: bold; display: block; }
+  .sel-btn { background: #232834; color: #fff; border: none; padding: 3px; font-size: 10px; font-weight: bold; border-radius: 2px; cursor: pointer; }
+  .strip.selected .sel-btn { background: #00c853; color: #000; }
+  .sm-row { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+  .sm-btn { background: #232834; color: #cfd8dc; border: none; padding: 3px; font-size: 10px; font-weight: bold; border-radius: 2px; cursor: pointer; }
+  .sm-btn.solo.on { background: #ffab00; color: #000; }
+  .sm-btn.mute.on { background: #ff2a2a; color: #fff; }
+  .fader-box { display: flex; align-items: center; justify-content: center; height: 220px; gap: 6px; padding: 6px 0; }
+  .v-fader { writing-mode: bt-lr; -webkit-appearance: slider-vertical; width: 22px; height: 200px; }
+  .meter { width: 7px; height: 200px; background: #050608; border-radius: 2px; display: flex; align-items: flex-end; overflow: hidden; }
+  .meter-fill { width: 100%; background: #00e676; transition: height 0.08s; }
+  .fader-val { text-align: center; font-size: 10px; color: #90a4ae; }
+
+  /* 20x20 TUSBAudio Matrix */
+  .matrix-wrap { display: none; background: #eaeaea; color: #000; padding: 8px; border-radius: 4px; overflow-x: auto; }
+  .matrix-wrap.active { display: block; }
+  table.tusb { border-collapse: collapse; width: 100%; min-width: 1180px; font-size: 10px; }
+  table.tusb th, table.tusb td { border: 1px solid #555; text-align: center; padding: 2px; }
+  table.tusb td.row-hdr { text-align: left; background: #f5f5f5; font-weight: bold; padding-left: 6px; width: 165px; }
+  table.tusb td.cell { cursor: pointer; font-weight: bold; height: 21px; }
+  table.tusb td.cell.on { background: #00ff00; color: #000; }
+  table.tusb td.cell.off { background: #ff0000; color: #000; }
+  .col-fader { height: 65px; writing-mode: bt-lr; -webkit-appearance: slider-vertical; width: 18px; }
+</style>
+</head>
+<body>
+
+<div class="top-rack">
+  <div>
+    <div class="title-sub">GOMBESMix PRO | TUSBAUDIO MIDIPLUS 4 PRO OTG</div>
+    <div class="title-ch" id="selectedTitle">CH 01 (DEV IN 1 (VOK))</div>
+    <div style="font-size:11px;color:#b0bec5;margin-bottom:5px;">10 SLOT INSERT VST3 (Klik slot untuk Aktifkan / Bypass):</div>
+    <div class="insert-grid" id="insertGrid"></div>
+  </div>
+
+  <div class="eq-panel">
+    <div class="eq-header">
+      <label><input type="checkbox" id="eqOnChk"> <b>4-BAND PARAMETRIC EQ ON</b></label>
+      <span style="color:#00e5ff;font-size:11px;">Midiplus 4 Pro DSP</span>
+    </div>
+    <div class="eq-bands">
+      <div class="eq-band"><label>LOW (100Hz)</label><input type="range" min="-18" max="18" value="0" step="0.5"><input type="range" min="20" max="500" value="100"></div>
+      <div class="eq-band"><label>LO-MID (500Hz)</label><input type="range" min="-18" max="18" value="0" step="0.5"><input type="range" min="200" max="2000" value="500"></div>
+      <div class="eq-band"><label>HI-MID (2.5kHz)</label><input type="range" min="-18" max="18" value="0" step="0.5"><input type="range" min="1000" max="8000" value="2500"></div>
+      <div class="eq-band"><label>HIGH (8kHz)</label><input type="range" min="-18" max="18" value="0" step="0.5"><input type="range" min="4000" max="20000" value="8000"></div>
+    </div>
+  </div>
+
+  <div class="ctrl-panel">
+    <div>
+      <div class="btn-row">
+        <button class="btn btn-blue" id="toggleMatrixBtn">ROUTING MATRIX (20x20)</button>
+        <button class="btn btn-purple" onclick="alert('Web Preview Mode: Untuk scan VST3 sistem Windows, jalankan GOMBESMix PRO.exe')">SCAN VST3</button>
+      </div>
+      <div class="btn-row" id="chCountRow">
+        <button class="btn btn-teal" id="addChBtn">+ TAMBAH CH (0/5)</button>
+        <button class="btn btn-grey" id="remChBtn">- KURANGI CH</button>
+      </div>
+      <div class="btn-row" id="matrixCtrlRow" style="display:none;">
+        <button class="btn btn-grey" id="resetMatrixBtn">RESET TUSBAUDIO MATRIX</button>
+      </div>
+    </div>
+    <div class="send-grid">
+      <div class="send-item"><label>GAIN</label><input type="range" min="-24" max="24" value="0"></div>
+      <div class="send-item"><label>PAN</label><input type="range" min="-100" max="100" value="0"></div>
+      <div class="send-item"><label>SEND REV</label><input type="range" min="0" max="100" value="0"></div>
+      <div class="send-item"><label>SEND DLY</label><input type="range" min="0" max="100" value="0"></div>
+      <div class="send-item"><label>SEND HRM</label><input type="range" min="0" max="100" value="0"></div>
+    </div>
+  </div>
+</div>
+
+<div class="mixer-wrap" id="mixerWrap"></div>
+<div class="matrix-wrap" id="matrixWrap"></div>
+
+<script>
+const chNames = [
+  "DEV IN 1 (VOK)", "DEV IN 2 (INST)", "APP PLAY 1+2", "VIRT PLAY 1+2",
+  "EXTRA 1", "EXTRA 2", "EXTRA 3", "EXTRA 4", "EXTRA 5",
+  "REVERB", "DELAY", "HARMONY", "VOCAL SUB", "MUSIC SUB", "STREAM BUS", "MASTER"
+];
+const inOpts = ["Device Input 1","Device Input 2","Device Input 3","Device Input 4","Device Input 1+2","Device Input 3+4","App Playback 1+2","Virtual Play 1+2","Virtual Play 3+4","Virtual Play 7+8","OFF"];
+const outOpts = ["MASTER (Dev Out 1+2)","BUS 1 (Vocal Sub)","BUS 2 (Music Sub)","BUS 3 (Stream Bus)","Device Out 1+2","Device Out 3+4","Virtual Rec 1+2","Virtual Rec 7+8","ALL OUT"];
+
+let selectedCh = 0;
+let extraShown = 0;
+let matrixMode = false;
+const inserts = Array.from({length: 16}, () => Array(10).fill(false));
+const levels = Array(16).fill(0.4);
+
+function renderInserts() {
+  const grid = document.getElementById('insertGrid');
+  grid.innerHTML = '';
+  for (let s = 0; s < 10; s++) {
+    const btn = document.createElement('button');
+    btn.className = 'ins-btn' + (inserts[selectedCh][s] ? ' active' : '');
+    btn.textContent = `INS ${s+1}: ${inserts[selectedCh][s] ? 'VST3 Active' : 'Empty'}`;
+    btn.onclick = () => { inserts[selectedCh][s] = !inserts[selectedCh][s]; renderInserts(); };
+    grid.appendChild(btn);
+  }
+}
+
+function renderMixer() {
+  const wrap = document.getElementById('mixerWrap');
+  wrap.innerHTML = '';
+  chNames.forEach((name, i) => {
+    if (i >= 4 && i <= 8 && (i - 4) >= extraShown) return;
+    const strip = document.createElement('div');
+    strip.className = 'strip' + (i === selectedCh ? ' selected' : '');
+    const badgeClass = i >= 9 && i <= 11 ? 'fx' : (i >= 12 && i <= 14 ? 'bus' : (i >= 4 && i <= 8 ? 'extra' : ''));
+    strip.innerHTML = `
+      <div class="ch-name ${badgeClass}">${name}</div>
+      <select ${i >= 9 ? 'disabled' : ''}>${inOpts.map((o, idx) => `<option ${idx === (i===0?0:i===1?1:i===2?6:i===3?7:10) ? 'selected':''}>${o}</option>`).join('')}</select>
+      <select>${outOpts.map((o, idx) => `<option ${idx === (i===0?1:(i===2||i===3)?2:0) ? 'selected':''}>${o}</option>`).join('')}</select>
+      <div class="pot-row">
+        <div><span style="color:#ffa726">GAIN</span><input type="range" min="-24" max="24" value="0"></div>
+        <div><span style="color:#00e5ff">PAN</span><input type="range" min="-100" max="100" value="0"></div>
+      </div>
+      <button class="sel-btn" onclick="selectChannel(${i})">SEL</button>
+      <div class="sm-row">
+        <button class="sm-btn solo" onclick="this.classList.toggle('on')">S</button>
+        <button class="sm-btn mute" onclick="this.classList.toggle('on')">M</button>
+      </div>
+      <div class="fader-box">
+        <input type="range" class="v-fader" min="0" max="150" value="100" oninput="this.parentElement.nextElementSibling.textContent=(this.value/100).toFixed(2)">
+        <div class="meter"><div class="meter-fill" id="meter_${i}" style="height:45%"></div></div>
+      </div>
+      <div class="fader-val">1.00</div>
+    `;
+    wrap.appendChild(strip);
+  });
+}
+
+function selectChannel(i) {
+  selectedCh = i;
+  document.getElementById('selectedTitle').textContent = `CH ${String(i+1).padStart(2,'0')} (${chNames[i]})`;
+  renderInserts();
+  renderMixer();
+}
+
+// 20x20 TUSBAudio Matrix
+const rowNames = [
+  "Application Playback 1","Application Playback 2","Application Playback 3","Application Playback 4",
+  "Device Input 1","Device Input 2","Device Input 3","Device Input 4",
+  ...Array.from({length:12}, (_,i) => `Virtual Playback ${i+1}`)
+];
+const colNames = [
+  "Device Output 1","Device Output 2","Device Output 3","Device Output 4",
+  "Application Recording 1","Application Recording 2","Application Recording 3","Application Recording 4",
+  ...Array.from({length:12}, (_,i) => `Virtual Recording ${i+1}`)
+];
+const matrixState = Array.from({length:20}, () => Array(20).fill(false));
+
+function initMatrix() {
+  for (let r = 0; r < 20; r++) matrixState[r].fill(false);
+  for (let i = 0; i < 4; i++) matrixState[i][i] = true;
+  for (let i = 4; i < 8; i++) matrixState[i][i] = true;
+  matrixState[8][14] = matrixState[9][15] = true;
+  matrixState[10][0] = matrixState[11][1] = matrixState[10][16] = matrixState[11][17] = true;
+  matrixState[12][18] = matrixState[13][19] = true;
+  matrixState[14][0] = matrixState[15][1] = matrixState[14][8] = matrixState[15][9] = true;
+  for (let i = 0; i < 4; i++) matrixState[16+i][10+i] = true;
+}
+
+function renderMatrix() {
+  const wrap = document.getElementById('matrixWrap');
+  let html = '<table class="tusb"><tbody>';
+  for (let r = 0; r < 20; r++) {
+    html += `<tr><td class="row-hdr">${rowNames[r]}</td>`;
+    for (let c = 0; c < 20; c++) {
+      const on = matrixState[r][c];
+      html += `<td class="cell ${on?'on':'off'}" onclick="matrixState[${r}][${c}]=!matrixState[${r}][${c}];renderMatrix()">${on?'100%':'0%'}</td>`;
+    }
+    html += '</tr>';
+  }
+  html += '<tr><td class="row-hdr" style="background:#ddd">OUTPUT FADERS</td>';
+  for (let c = 0; c < 20; c++) {
+    html += `<td style="background:#f5f5f5;padding:4px 2px"><div style="font-size:8px;height:28px;font-weight:bold">${colNames[c]}</div><input type="range" class="col-fader" min="0" max="150" value="100"></td>`;
+  }
+  html += '</tr></tbody></table>';
+  wrap.innerHTML = html;
+}
+
+document.getElementById('addChBtn').onclick = () => {
+  if (extraShown < 5) { extraShown++; document.getElementById('addChBtn').textContent = `+ TAMBAH CH (${extraShown}/5)`; renderMixer(); }
+};
+document.getElementById('remChBtn').onclick = () => {
+  if (extraShown > 0) { extraShown--; document.getElementById('addChBtn').textContent = `+ TAMBAH CH (${extraShown}/5)`; renderMixer(); }
+};
+document.getElementById('toggleMatrixBtn').onclick = (e) => {
+  matrixMode = !matrixMode;
+  e.target.textContent = matrixMode ? 'KEMBALI KE MIXER' : 'ROUTING MATRIX (20x20)';
+  e.target.className = 'btn ' + (matrixMode ? 'btn-green' : 'btn-blue');
+  document.getElementById('mixerWrap').style.display = matrixMode ? 'none' : 'flex';
+  document.getElementById('matrixWrap').className = 'matrix-wrap' + (matrixMode ? ' active' : '');
+  document.getElementById('chCountRow').style.display = matrixMode ? 'none' : 'flex';
+  document.getElementById('matrixCtrlRow').style.display = matrixMode ? 'flex' : 'none';
+};
+document.getElementById('resetMatrixBtn').onclick = () => { initMatrix(); renderMatrix(); };
+
+setInterval(() => {
+  for (let i = 0; i < 16; i++) {
+    const el = document.getElementById(`meter_${i}`);
+    if (el) el.style.height = (20 + Math.random() * 65) + '%';
+  }
+}, 140);
+
+initMatrix();
+renderInserts();
+renderMixer();
+renderMatrix();
+</script>
+</body>
+</html>
