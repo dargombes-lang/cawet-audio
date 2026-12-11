@@ -1,500 +1,349 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
-namespace
+GOMBESMixAudioProcessor::GOMBESMixAudioProcessor()
+    : AudioProcessor (BusesProperties()
+                      .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
+                      .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      apvts (*this, nullptr, "PARAMETERS", createParameterLayout())
 {
-    class PluginEditorWindow : public juce::DocumentWindow
-    {
-    public:
-        PluginEditorWindow (const juce::String& name, juce::AudioProcessorEditor* editor)
-            : DocumentWindow (name, juce::Colours::darkgrey, DocumentWindow::closeButton)
-        {
-            setUsingNativeTitleBar (true);
-            setContentOwned (editor, true);
-            setResizable (true, false);
-            centreWithSize (getWidth(), getHeight());
-            setVisible (true);
-        }
+    formatManager.addDefaultFormats();
 
-        void closeButtonPressed() override
-        {
-            delete this;
-        }
-    };
+    for (auto& lvl : channelLevels)
+        lvl.store (0.0f);
 }
 
-GOMBESMixAudioProcessorEditor::GOMBESMixAudioProcessorEditor (GOMBESMixAudioProcessor& p)
-    : AudioProcessorEditor (&p), audioProcessor (p)
+GOMBESMixAudioProcessor::~GOMBESMixAudioProcessor()
 {
-    const juce::StringArray names {
-        "VOKAL", "MONO 2", "STEREO 1", "MUSIK",
-        "EXTRA 1", "EXTRA 2", "EXTRA 3", "EXTRA 4", "EXTRA 5",
-        "REVERB", "DELAY", "HARMONY",
-        "BUS 1", "BUS 2", "BUS 3", "MASTER"
-    };
+    const juce::ScopedLock sl (insertLock);
+    for (auto& chSlots : insertSlots)
+        for (auto& slot : chSlots)
+            slot.reset();
+}
 
-    const juce::StringArray inChoices {
-        "IN 1 (Mono)", "IN 2 (Mono)", "IN 3 (Mono)", "IN 4 (Mono)",
-        "IN 1+2 (Stereo)", "IN 3+4 (Stereo)", "IN 5+6 (Stereo)", "IN 7+8 (Stereo)", "IN 9+10 (Stereo)",
-        "FX / BUS", "OFF"
-    };
+juce::AudioProcessorValueTreeState::ParameterLayout GOMBESMixAudioProcessor::createParameterLayout()
+{
+    std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
 
-    const juce::StringArray outChoices {
-        "MASTER", "BUS 1", "BUS 2", "BUS 3",
-        "OUT 1+2", "OUT 3+4", "OUT 5+6", "OUT 7+8", "ALL OUT"
-    };
-
-    for (int i = 0; i < GOMBESMixAudioProcessor::numChannels; ++i)
+    for (int i = 0; i < numChannels; ++i)
     {
         auto idStr = juce::String (i + 1);
-        auto& st = strips[i];
 
-        st.nameLabel.setText (names[i], juce::dontSendNotification);
-        st.nameLabel.setJustificationType (juce::Justification::centred);
-        st.nameLabel.setColour (juce::Label::textColourId, juce::Colours::white);
+        params.push_back (std::make_unique<juce::AudioParameterInt>   (juce::ParameterID { "in_" + idStr, 1 },    "Input " + idStr,  1, 11, i < 4 ? (i + 1) : 11));
+        params.push_back (std::make_unique<juce::AudioParameterInt>   (juce::ParameterID { "out_" + idStr, 1 },   "Output " + idStr, 1, 9,  1));
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "gain_" + idStr, 1 },  "Gain " + idStr,   juce::NormalisableRange<float> (-24.0f, 24.0f, 0.1f), 0.0f));
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "pan_" + idStr, 1 },   "Pan " + idStr,    juce::NormalisableRange<float> (-1.0f, 1.0f, 0.01f),  0.0f));
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "fader_" + idStr, 1 }, "Fader " + idStr,  juce::NormalisableRange<float> (0.0f, 1.5f, 0.001f),   1.0f));
+        params.push_back (std::make_unique<juce::AudioParameterBool>  (juce::ParameterID { "solo_" + idStr, 1 },  "Solo " + idStr,   false));
+        params.push_back (std::make_unique<juce::AudioParameterBool>  (juce::ParameterID { "mute_" + idStr, 1 },  "Mute " + idStr,   false));
 
-        if (i >= 9 && i <= 11)
-            st.nameLabel.setColour (juce::Label::backgroundColourId, juce::Colour (0xff2b1e4a));
-        else if (i >= 12 && i <= 14)
-            st.nameLabel.setColour (juce::Label::backgroundColourId, juce::Colour (0xff123842));
-        else if (i >= 4 && i <= 8)
-            st.nameLabel.setColour (juce::Label::backgroundColourId, juce::Colour (0xff2a2f3a));
-        else
-            st.nameLabel.setColour (juce::Label::backgroundColourId, juce::Colour (0xff0d0f14));
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "fx1_" + idStr, 1 },   "FX1 " + idStr,    0.0f, 1.0f, 0.0f));
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "fx2_" + idStr, 1 },   "FX2 " + idStr,    0.0f, 1.0f, 0.0f));
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "fx3_" + idStr, 1 },   "FX3 " + idStr,    0.0f, 1.0f, 0.0f));
+        params.push_back (std::make_unique<juce::AudioParameterBool>  (juce::ParameterID { "eq_on_" + idStr, 1 }, "EQ On " + idStr,  false));
 
-        addAndMakeVisible (st.nameLabel);
-
-        st.inBox.addItemList (inChoices, 1);
-        st.inBox.setEnabled (i < 12);
-        addAndMakeVisible (st.inBox);
-
-        st.outBox.addItemList (outChoices, 1);
-        addAndMakeVisible (st.outBox);
-
-        // Setup Potensiometer GAIN per channel strip
-        st.gainLbl.setText ("GAIN", juce::dontSendNotification);
-        st.gainLbl.setJustificationType (juce::Justification::centred);
-        st.gainLbl.setFont (juce::FontOptions (9.5f, juce::Font::bold));
-        st.gainLbl.setColour (juce::Label::textColourId, juce::Colours::orange);
-        addAndMakeVisible (st.gainLbl);
-
-        st.gainKnob.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-        st.gainKnob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-        st.gainKnob.setPopupDisplayEnabled (true, false, this);
-        st.gainKnob.setColour (juce::Slider::rotarySliderFillColourId, juce::Colours::orange);
-        addAndMakeVisible (st.gainKnob);
-
-        // Setup Potensiometer PAN per channel strip
-        st.panLbl.setText ("PAN", juce::dontSendNotification);
-        st.panLbl.setJustificationType (juce::Justification::centred);
-        st.panLbl.setFont (juce::FontOptions (9.5f, juce::Font::bold));
-        st.panLbl.setColour (juce::Label::textColourId, juce::Colours::cyan);
-        addAndMakeVisible (st.panLbl);
-
-        st.panKnob.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-        st.panKnob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-        st.panKnob.setPopupDisplayEnabled (true, false, this);
-        st.panKnob.setColour (juce::Slider::rotarySliderFillColourId, juce::Colours::cyan);
-        addAndMakeVisible (st.panKnob);
-
-        st.selectBtn.onClick = [this, i] { selectChannel (i); };
-        addAndMakeVisible (st.selectBtn);
-
-        st.soloBtn.setClickingTogglesState (true);
-        st.soloBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffffab00));
-        addAndMakeVisible (st.soloBtn);
-
-        st.muteBtn.setClickingTogglesState (true);
-        st.muteBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffff2a2a));
-        addAndMakeVisible (st.muteBtn);
-
-        st.fader.setSliderStyle (juce::Slider::LinearVertical);
-        st.fader.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 52, 18);
-        st.fader.setColour (juce::Slider::thumbColourId,
-            i == 15 ? juce::Colours::red :
-            (i >= 12 ? juce::Colours::deepskyblue :
-            (i >= 9 && i <= 11 ? juce::Colours::mediumpurple :
-            (i == 2 || i == 3 ? juce::Colours::limegreen : juce::Colours::silver))));
-        addAndMakeVisible (st.fader);
-
-        st.inAttach        = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (audioProcessor.apvts, "in_" + idStr, st.inBox);
-        st.outAttach       = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (audioProcessor.apvts, "out_" + idStr, st.outBox);
-        st.stripGainAttach = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>   (audioProcessor.apvts, "gain_" + idStr, st.gainKnob);
-        st.stripPanAttach  = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>   (audioProcessor.apvts, "pan_" + idStr, st.panKnob);
-        st.faderAttach     = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>   (audioProcessor.apvts, "fader_" + idStr, st.fader);
-        st.soloAttach      = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>   (audioProcessor.apvts, "solo_" + idStr, st.soloBtn);
-        st.muteAttach      = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>   (audioProcessor.apvts, "mute_" + idStr, st.muteBtn);
-    }
-
-    addChBtn.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff00897b));
-    addChBtn.onClick = [this]
-    {
-        if (extraChannelsShown < 5)
+        const float defaultFreqs[4] = { 100.0f, 500.0f, 2500.0f, 8000.0f };
+        for (int b = 0; b < 4; ++b)
         {
-            ++extraChannelsShown;
-            updateChannelVisibility();
+            auto bNum = juce::String (b + 1);
+            params.push_back (std::make_unique<juce::AudioParameterFloat> (
+                juce::ParameterID { "eq" + bNum + "_g_" + idStr, 1 }, "EQ" + bNum + " Gain " + idStr,
+                juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f), 0.0f));
+            params.push_back (std::make_unique<juce::AudioParameterFloat> (
+                juce::ParameterID { "eq" + bNum + "_f_" + idStr, 1 }, "EQ" + bNum + " Freq " + idStr,
+                juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f, 0.3f), defaultFreqs[b]));
         }
-    };
-    addAndMakeVisible (addChBtn);
+    }
 
-    remChBtn.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff37474f));
-    remChBtn.onClick = [this]
+    return { params.begin(), params.end() };
+}
+
+const juce::String GOMBESMixAudioProcessor::getName() const { return JucePlugin_Name; }
+bool GOMBESMixAudioProcessor::acceptsMidi() const { return false; }
+bool GOMBESMixAudioProcessor::producesMidi() const { return false; }
+bool GOMBESMixAudioProcessor::isMidiEffect() const { return false; }
+double GOMBESMixAudioProcessor::getTailLengthSeconds() const { return 0.0; }
+int GOMBESMixAudioProcessor::getNumPrograms() { return 1; }
+int GOMBESMixAudioProcessor::getCurrentProgram() { return 0; }
+void GOMBESMixAudioProcessor::setCurrentProgram (int) {}
+const juce::String GOMBESMixAudioProcessor::getProgramName (int) { return {}; }
+void GOMBESMixAudioProcessor::changeProgramName (int, const juce::String&) {}
+
+void GOMBESMixAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+{
+    currentSampleRate = sampleRate;
+    currentBlockSize = samplesPerBlock;
+
+    juce::dsp::ProcessSpec spec { sampleRate, static_cast<juce::uint32> (samplesPerBlock), 2 };
+    for (auto& eq : channelEQs)
     {
-        if (extraChannelsShown > 0)
+        eq.lowShelf.prepare (spec);
+        eq.lowMid.prepare (spec);
+        eq.highMid.prepare (spec);
+        eq.highShelf.prepare (spec);
+    }
+
+    const juce::ScopedLock sl (insertLock);
+    for (auto& chSlots : insertSlots)
+    {
+        for (auto& slot : chSlots)
         {
-            --extraChannelsShown;
-            if (! isChannelVisible (selectedChannel))
-                selectChannel (0);
-            updateChannelVisibility();
+            if (slot != nullptr)
+                slot->prepareToPlay (sampleRate, samplesPerBlock);
         }
-    };
-    addAndMakeVisible (remChBtn);
-
-    scanVstBtn.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff6a1b9a));
-    scanVstBtn.onClick = [this]
-    {
-        audioProcessor.scanSystemVST3Plugins();
-        juce::AlertWindow::showMessageBoxAsync (
-            juce::AlertWindow::InfoIcon,
-            "Scan VST3 Selesai",
-            "Ditemukan " + juce::String (audioProcessor.knownPlugins.getNumTypes()) + " plugin VST3 di sistem.");
-    };
-    addAndMakeVisible (scanVstBtn);
-
-    auto setupKnob = [this] (juce::Slider& k, juce::Label& lbl, const juce::String& title)
-    {
-        k.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-        k.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 48, 15);
-        addAndMakeVisible (k);
-
-        lbl.setText (title, juce::dontSendNotification);
-        lbl.setJustificationType (juce::Justification::centred);
-        lbl.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-        lbl.setColour (juce::Label::textColourId, juce::Colours::lightgrey);
-        addAndMakeVisible (lbl);
-    };
-
-    setupKnob (gainKnob, gainLbl, "GAIN");
-    setupKnob (panKnob,  panLbl,  "PAN");
-    setupKnob (fx1Knob,  fx1Lbl,  "SEND REV");
-    setupKnob (fx2Knob,  fx2Lbl,  "SEND DLY");
-    setupKnob (fx3Knob,  fx3Lbl,  "SEND HRM");
-
-    addAndMakeVisible (eqOnBtn);
-
-    const juce::StringArray bandTitles { "LOW (Hz/dB)", "LO-MID", "HI-MID", "HIGH (Hz/dB)" };
-    for (int b = 0; b < 4; ++b)
-    {
-        eqBandLabels[b].setText (bandTitles[b], juce::dontSendNotification);
-        eqBandLabels[b].setJustificationType (juce::Justification::centred);
-        eqBandLabels[b].setFont (juce::FontOptions (11.0f, juce::Font::bold));
-        eqBandLabels[b].setColour (juce::Label::textColourId, juce::Colours::cyan);
-        addAndMakeVisible (eqBandLabels[b]);
-
-        eqGainKnobs[b].setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-        eqGainKnobs[b].setTextBoxStyle (juce::Slider::TextBoxBelow, false, 46, 14);
-        eqGainKnobs[b].setColour (juce::Slider::rotarySliderFillColourId, juce::Colours::cyan);
-        addAndMakeVisible (eqGainKnobs[b]);
-
-        eqFreqKnobs[b].setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-        eqFreqKnobs[b].setTextBoxStyle (juce::Slider::TextBoxBelow, false, 46, 14);
-        eqFreqKnobs[b].setColour (juce::Slider::rotarySliderFillColourId, juce::Colours::orange);
-        addAndMakeVisible (eqFreqKnobs[b]);
-    }
-
-    for (int s = 0; s < 10; ++s)
-    {
-        insertButtons[s].onClick = [this, s] { handleInsertSlotClick (s); };
-        addAndMakeVisible (insertButtons[s]);
-    }
-
-    selectChannel (0);
-    setSize (1260, 820);
-    updateChannelVisibility();
-    startTimerHz (30);
-}
-
-GOMBESMixAudioProcessorEditor::~GOMBESMixAudioProcessorEditor()
-{
-    stopTimer();
-}
-
-void GOMBESMixAudioProcessorEditor::refreshInsertButtons()
-{
-    for (int s = 0; s < 10; ++s)
-    {
-        auto pName = audioProcessor.getInsertSlotName (selectedChannel, s);
-        bool occupied = (audioProcessor.getInsertPlugin (selectedChannel, s) != nullptr);
-        insertButtons[s].setButtonText ("INS " + juce::String (s + 1) + ": " + pName);
-        insertButtons[s].setColour (juce::TextButton::buttonColourId,
-                                    occupied ? juce::Colour (0xff1565c0) : juce::Colour (0xff1f242e));
     }
 }
 
-void GOMBESMixAudioProcessorEditor::handleInsertSlotClick (int slotIndex)
+void GOMBESMixAudioProcessor::releaseResources()
 {
-    juce::PopupMenu menu;
-    auto* existing = audioProcessor.getInsertPlugin (selectedChannel, slotIndex);
-
-    if (existing != nullptr)
+    const juce::ScopedLock sl (insertLock);
+    for (auto& chSlots : insertSlots)
     {
-        menu.addItem (juce::PopupMenu::Item ("Buka Tampilan Plugin (" + existing->getName() + ")").setID (1));
-        menu.addItem (juce::PopupMenu::Item ("Hapus Plugin dari Slot " + juce::String (slotIndex + 1)).setID (2));
-        menu.addSeparator();
+        for (auto& slot : chSlots)
+        {
+            if (slot != nullptr)
+                slot->releaseResources();
+        }
+    }
+}
+
+#ifndef JucePlugin_PreferredChannelConfigurations
+bool GOMBESMixAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+{
+    if (layouts.getMainOutputChannelSet() != juce::AudioChannelSet::mono()
+     && layouts.getMainOutputChannelSet() != juce::AudioChannelSet::stereo())
+        return false;
+
+    return true;
+}
+#endif
+
+void GOMBESMixAudioProcessor::scanSystemVST3Plugins()
+{
+    juce::VST3PluginFormat vst3Format;
+    auto defaultPaths = vst3Format.getDefaultLocationsToSearch();
+    juce::PluginDirectoryScanner scanner (knownPlugins, vst3Format, defaultPaths, true, juce::File());
+
+    juce::String pluginBeingScanned;
+    while (scanner.scanNextFile (true, pluginBeingScanned)) {}
+}
+
+void GOMBESMixAudioProcessor::loadInsertPlugin (int channelIndex, int slotIndex, const juce::PluginDescription& desc)
+{
+    if (! juce::isPositiveAndBelow (channelIndex, numChannels)
+     || ! juce::isPositiveAndBelow (slotIndex, numInsertSlots))
+        return;
+
+    juce::String errorMessage;
+    auto instance = formatManager.createPluginInstance (desc, currentSampleRate, currentBlockSize, errorMessage);
+
+    if (instance != nullptr)
+    {
+        instance->prepareToPlay (currentSampleRate, currentBlockSize);
+        const juce::ScopedLock sl (insertLock);
+        insertSlots[channelIndex][slotIndex] = std::move (instance);
+    }
+}
+
+void GOMBESMixAudioProcessor::removeInsertPlugin (int channelIndex, int slotIndex)
+{
+    if (! juce::isPositiveAndBelow (channelIndex, numChannels)
+     || ! juce::isPositiveAndBelow (slotIndex, numInsertSlots))
+        return;
+
+    const juce::ScopedLock sl (insertLock);
+    insertSlots[channelIndex][slotIndex].reset();
+}
+
+juce::AudioPluginInstance* GOMBESMixAudioProcessor::getInsertPlugin (int channelIndex, int slotIndex)
+{
+    if (! juce::isPositiveAndBelow (channelIndex, numChannels)
+     || ! juce::isPositiveAndBelow (slotIndex, numInsertSlots))
+        return nullptr;
+
+    const juce::ScopedLock sl (insertLock);
+    return insertSlots[channelIndex][slotIndex].get();
+}
+
+juce::String GOMBESMixAudioProcessor::getInsertSlotName (int channelIndex, int slotIndex) const
+{
+    if (! juce::isPositiveAndBelow (channelIndex, numChannels)
+     || ! juce::isPositiveAndBelow (slotIndex, numInsertSlots))
+        return "Empty";
+
+    const juce::ScopedLock sl (insertLock);
+    if (auto* plug = insertSlots[channelIndex][slotIndex].get())
+        return plug->getName();
+
+    return "Empty";
+}
+
+void GOMBESMixAudioProcessor::processChannelChain (int channelIndex, juce::AudioBuffer<float>& buffer)
+{
+    auto idStr = juce::String (channelIndex + 1);
+    float gainDb = apvts.getRawParameterValue ("gain_" + idStr)->load();
+    float pan    = apvts.getRawParameterValue ("pan_"  + idStr)->load();
+    float fader  = apvts.getRawParameterValue ("fader_" + idStr)->load();
+    bool muted   = apvts.getRawParameterValue ("mute_" + idStr)->load() > 0.5f;
+
+    if (muted)
+    {
+        buffer.clear();
+        channelLevels[channelIndex].store (0.0f);
+        return;
     }
 
-    auto types = audioProcessor.knownPlugins.getTypes();
-    if (types.isEmpty())
+    float inputGain = juce::Decibels::decibelsToGain (gainDb);
+    buffer.applyGain (inputGain);
+
+    // Proses 4-Band EQ jika aktif
+    if (apvts.getRawParameterValue ("eq_on_" + idStr)->load() > 0.5f)
     {
-        menu.addItem (juce::PopupMenu::Item ("Belum ada VST3 terdeteksi - Klik SCAN VST3 di atas").setID (99));
+        auto& eq = channelEQs[channelIndex];
+        double sr = getSampleRate() > 0.0 ? getSampleRate() : currentSampleRate;
+
+        float g1 = juce::Decibels::decibelsToGain (apvts.getRawParameterValue ("eq1_g_" + idStr)->load());
+        float f1 = apvts.getRawParameterValue ("eq1_f_" + idStr)->load();
+        *eq.lowShelf.coefficients = *juce::dsp::IIR::Coefficients<float>::makeLowShelf (sr, f1, 0.707f, g1);
+
+        float g2 = juce::Decibels::decibelsToGain (apvts.getRawParameterValue ("eq2_g_" + idStr)->load());
+        float f2 = apvts.getRawParameterValue ("eq2_f_" + idStr)->load();
+        *eq.lowMid.coefficients = *juce::dsp::IIR::Coefficients<float>::makePeakFilter (sr, f2, 1.0f, g2);
+
+        float g3 = juce::Decibels::decibelsToGain (apvts.getRawParameterValue ("eq3_g_" + idStr)->load());
+        float f3 = apvts.getRawParameterValue ("eq3_f_" + idStr)->load();
+        *eq.highMid.coefficients = *juce::dsp::IIR::Coefficients<float>::makePeakFilter (sr, f3, 1.0f, g3);
+
+        float g4 = juce::Decibels::decibelsToGain (apvts.getRawParameterValue ("eq4_g_" + idStr)->load());
+        float f4 = apvts.getRawParameterValue ("eq4_f_" + idStr)->load();
+        *eq.highShelf.coefficients = *juce::dsp::IIR::Coefficients<float>::makeHighShelf (sr, f4, 0.707f, g4);
+
+        juce::dsp::AudioBlock<float> block (buffer);
+        juce::dsp::ProcessContextReplacing<float> context (block);
+        eq.lowShelf.process (context);
+        eq.lowMid.process (context);
+        eq.highMid.process (context);
+        eq.highShelf.process (context);
+    }
+
+    // Proses 10 Slot Insert VST3
+    {
+        juce::MidiBuffer emptyMidi;
+        const juce::ScopedTryLock stl (insertLock);
+        if (stl.isLocked())
+        {
+            for (auto& slot : insertSlots[channelIndex])
+            {
+                if (slot != nullptr)
+                    slot->processBlock (buffer, emptyMidi);
+            }
+        }
+    }
+
+    // Terapkan Pan & Fader
+    if (buffer.getNumChannels() >= 2)
+    {
+        float leftGain  = fader * std::cos ((pan + 1.0f) * juce::MathConstants<float>::pi * 0.25f);
+        float rightGain = fader * std::sin ((pan + 1.0f) * juce::MathConstants<float>::pi * 0.25f);
+        buffer.applyGain (0, 0, buffer.getNumSamples(), leftGain);
+        buffer.applyGain (1, 0, buffer.getNumSamples(), rightGain);
     }
     else
     {
-        for (int i = 0; i < types.size(); ++i)
+        buffer.applyGain (fader);
+    }
+
+    float peak = buffer.getMagnitude (0, buffer.getNumSamples());
+    channelLevels[channelIndex].store (peak);
+}
+
+void GOMBESMixAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    juce::ScopedNoDenormals noDenormals;
+    auto totalNumInputChannels  = getTotalNumInputChannels();
+    auto totalNumOutputChannels = getTotalNumOutputChannels();
+    const int numSamples = buffer.getNumSamples();
+
+    for (auto i = totalNumInputChannels; i < totalNumOutputChannels; ++i)
+        buffer.clear (i, 0, numSamples);
+
+    juce::AudioBuffer<float> mixOut (2, numSamples);
+    mixOut.clear();
+
+    bool anySolo = false;
+    for (int i = 0; i < 15; ++i)
+    {
+        if (apvts.getRawParameterValue ("solo_" + juce::String (i + 1))->load() > 0.5f)
         {
-            juce::String label = "Muat: " + types[i].name + " (" + types[i].manufacturerName + ")";
-            menu.addItem (juce::PopupMenu::Item (label).setID (100 + i));
+            anySolo = true;
+            break;
         }
     }
 
-    menu.showMenuAsync (juce::PopupMenu::Options(), [this, slotIndex] (int result)
+    juce::AudioBuffer<float> chBuf (2, numSamples);
+    for (int ch = 0; ch < 15; ++ch)
     {
-        if (result == 1)
+        auto idStr = juce::String (ch + 1);
+        int inMode = static_cast<int> (apvts.getRawParameterValue ("in_" + idStr)->load());
+        bool isSolo = apvts.getRawParameterValue ("solo_" + idStr)->load() > 0.5f;
+
+        if (inMode == 11 || (anySolo && ! isSolo))
         {
-            if (auto* plug = audioProcessor.getInsertPlugin (selectedChannel, slotIndex))
-                if (auto* ed = plug->createEditorIfNeeded())
-                    new PluginEditorWindow (plug->getName(), ed);
-        }
-        else if (result == 2)
-        {
-            audioProcessor.removeInsertPlugin (selectedChannel, slotIndex);
-            refreshInsertButtons();
-        }
-        else if (result == 99)
-        {
-            audioProcessor.scanSystemVST3Plugins();
-            refreshInsertButtons();
-        }
-        else if (result >= 100)
-        {
-            audioProcessor.loadInsertPlugin (selectedChannel, slotIndex, result - 100);
-            refreshInsertButtons();
-        }
-    });
-}
-
-bool GOMBESMixAudioProcessorEditor::isChannelVisible (int index) const
-{
-    if (index >= 4 && index <= 8)
-        return (index - 4) < extraChannelsShown;
-    return true;
-}
-
-void GOMBESMixAudioProcessorEditor::updateChannelVisibility()
-{
-    addChBtn.setButtonText ("+ TAMBAH CH (" + juce::String (extraChannelsShown) + "/5)");
-    addChBtn.setEnabled (extraChannelsShown < 5);
-    remChBtn.setEnabled (extraChannelsShown > 0);
-
-    for (int i = 0; i < GOMBESMixAudioProcessor::numChannels; ++i)
-    {
-        bool vis = isChannelVisible (i);
-        strips[i].nameLabel.setVisible (vis);
-        strips[i].inBox.setVisible (vis);
-        strips[i].outBox.setVisible (vis);
-        strips[i].gainLbl.setVisible (vis);
-        strips[i].gainKnob.setVisible (vis);
-        strips[i].panLbl.setVisible (vis);
-        strips[i].panKnob.setVisible (vis);
-        strips[i].selectBtn.setVisible (vis);
-        strips[i].soloBtn.setVisible (vis);
-        strips[i].muteBtn.setVisible (vis);
-        strips[i].fader.setVisible (vis);
-    }
-
-    resized();
-    repaint();
-}
-
-void GOMBESMixAudioProcessorEditor::selectChannel (int index)
-{
-    selectedChannel = index;
-    auto idStr = juce::String (index + 1);
-
-    gainAttach.reset();
-    panAttach.reset();
-    fx1Attach.reset();
-    fx2Attach.reset();
-    fx3Attach.reset();
-    eqOnAttach.reset();
-
-    for (int b = 0; b < 4; ++b)
-    {
-        eqGainAttaches[b].reset();
-        eqFreqAttaches[b].reset();
-    }
-
-    gainAttach = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "gain_" + idStr, gainKnob);
-    panAttach  = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "pan_"  + idStr, panKnob);
-    fx1Attach  = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "fx1_"  + idStr, fx1Knob);
-    fx2Attach  = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "fx2_"  + idStr, fx2Knob);
-    fx3Attach  = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "fx3_"  + idStr, fx3Knob);
-    eqOnAttach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "eq_on_" + idStr, eqOnBtn);
-
-    for (int b = 0; b < 4; ++b)
-    {
-        auto bNum = juce::String (b + 1);
-        eqGainAttaches[b] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "eq" + bNum + "_g_" + idStr, eqGainKnobs[b]);
-        eqFreqAttaches[b] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "eq" + bNum + "_f_" + idStr, eqFreqKnobs[b]);
-    }
-
-    for (int i = 0; i < GOMBESMixAudioProcessor::numChannels; ++i)
-        strips[i].selectBtn.setColour (juce::TextButton::buttonColourId,
-                                       i == index ? juce::Colour (0xff00c853) : juce::Colour (0xff232834));
-
-    refreshInsertButtons();
-    repaint();
-}
-
-void GOMBESMixAudioProcessorEditor::timerCallback()
-{
-    for (int i = 0; i < GOMBESMixAudioProcessor::numChannels; ++i)
-        strips[i].meterLevel = audioProcessor.channelLevels[i].load();
-    repaint();
-}
-
-void GOMBESMixAudioProcessorEditor::paint (juce::Graphics& g)
-{
-    g.fillAll (juce::Colour (0xff0c0e12));
-
-    auto rackArea = getLocalBounds().removeFromTop (245).reduced (6);
-    g.setColour (juce::Colour (0xff171a21));
-    g.fillRoundedRectangle (rackArea.toFloat(), 6.0f);
-    g.setColour (juce::Colour (0xff343b48));
-    g.drawRoundedRectangle (rackArea.toFloat(), 6.0f, 1.5f);
-
-    g.setColour (juce::Colours::white);
-    g.setFont (juce::FontOptions (18.0f, juce::Font::bold));
-    g.drawText ("GOMBESMix PRO", rackArea.reduced (12, 8), juce::Justification::topLeft);
-
-    g.setColour (juce::Colour (0xffff2a2a));
-    g.setFont (juce::FontOptions (26.0f, juce::Font::bold));
-    g.drawText ("CH " + juce::String (selectedChannel + 1).paddedLeft ('0', 2) + " (" + strips[selectedChannel].nameLabel.getText() + ")",
-                rackArea.reduced (12, 30), juce::Justification::topLeft);
-
-    g.setColour (juce::Colours::lightgrey);
-    g.setFont (juce::FontOptions (12.0f));
-    g.drawText ("10 SLOT INSERT VST3 (Klik slot untuk Muat / Buka / Hapus Plugin):",
-                rackArea.reduced (12, 64), juce::Justification::topLeft);
-
-    for (int i = 0; i < GOMBESMixAudioProcessor::numChannels; ++i)
-    {
-        if (! isChannelVisible (i))
+            channelLevels[ch].store (0.0f);
             continue;
+        }
 
-        // Latar belakang panel setiap channel strip
-        auto stripBounds = strips[i].nameLabel.getBounds().getUnion (strips[i].fader.getBounds()).expanded (2);
-        g.setColour (i == selectedChannel ? juce::Colour (0xff1d2432) : juce::Colour (0xff131720));
-        g.fillRoundedRectangle (stripBounds.toFloat(), 4.0f);
-        g.setColour (i == selectedChannel ? juce::Colour (0xff00c853) : juce::Colour (0xff262c3a));
-        g.drawRoundedRectangle (stripBounds.toFloat(), 4.0f, 1.0f);
+        chBuf.clear();
+        if (totalNumInputChannels > 0)
+        {
+            int srcCh = (inMode - 1) % totalNumInputChannels;
+            chBuf.copyFrom (0, 0, buffer, srcCh, 0, numSamples);
+            int srcChR = (totalNumInputChannels > 1 && inMode >= 5) ? ((srcCh + 1) % totalNumInputChannels) : srcCh;
+            chBuf.copyFrom (1, 0, buffer, srcChR, 0, numSamples);
+        }
 
-        auto fBounds = strips[i].fader.getBounds();
-        auto meterRect = juce::Rectangle<int> (fBounds.getRight() - 8, fBounds.getY() + 6, 6, fBounds.getHeight() - 28);
-        g.setColour (juce::Colour (0xff050608));
-        g.fillRect (meterRect);
+        processChannelChain (ch, chBuf);
 
-        int fillH = static_cast<int> (juce::jlimit (0.0f, 1.0f, strips[i].meterLevel) * meterRect.getHeight());
-        g.setColour (strips[i].meterLevel > 0.85f ? juce::Colours::red : juce::Colour (0xff00e676));
-        g.fillRect (meterRect.removeFromBottom (fillH));
+        mixOut.addFrom (0, 0, chBuf, 0, 0, numSamples);
+        mixOut.addFrom (1, 0, chBuf, 1, 0, numSamples);
+    }
+
+    // Master Channel (index 15 / CH 16)
+    processChannelChain (15, mixOut);
+
+    if (totalNumOutputChannels >= 2)
+    {
+        buffer.copyFrom (0, 0, mixOut, 0, 0, numSamples);
+        buffer.copyFrom (1, 0, mixOut, 1, 0, numSamples);
+    }
+    else if (totalNumOutputChannels == 1)
+    {
+        buffer.copyFrom (0, 0, mixOut, 0, 0, numSamples);
     }
 }
 
-void GOMBESMixAudioProcessorEditor::resized()
+bool GOMBESMixAudioProcessor::hasEditor() const { return true; }
+
+juce::AudioProcessorEditor* GOMBESMixAudioProcessor::createEditor()
 {
-    auto area = getLocalBounds().reduced (6);
-    auto topRack = area.removeFromTop (245).reduced (10, 8);
+    return new GOMBESMixAudioProcessorEditor (*this);
+}
 
-    // Kiri: Judul Channel + 10 Slot Insert Plugin (2 kolom x 5 baris)
-    auto leftRack = topRack.removeFromLeft (360);
-    leftRack.removeFromTop (74);
-    for (int r = 0; r < 5; ++r)
-    {
-        auto row = leftRack.removeFromTop (28);
-        insertButtons[r].setBounds (row.removeFromLeft (row.getWidth() / 2).reduced (2));
-        insertButtons[r + 5].setBounds (row.reduced (2));
-    }
+void GOMBESMixAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
+{
+    auto state = apvts.copyState();
+    std::unique_ptr<juce::XmlElement> xml (state.createXml());
+    copyXmlToBinary (*xml, destData);
+}
 
-    // Tengah: 4-Band Parametric EQ untuk Channel Terpilih
-    auto eqRack = topRack.removeFromLeft (430).reduced (6, 0);
-    auto eqHeader = eqRack.removeFromTop (24);
-    eqOnBtn.setBounds (eqHeader.removeFromLeft (90));
-    int bw = eqRack.getWidth() / 4;
-    for (int b = 0; b < 4; ++b)
-    {
-        auto bCol = eqRack.removeFromLeft (bw).reduced (2);
-        eqBandLabels[b].setBounds (bCol.removeFromTop (16));
-        eqGainKnobs[b].setBounds (bCol.removeFromTop (92));
-        eqFreqKnobs[b].setBounds (bCol);
-    }
+void GOMBESMixAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
+{
+    std::unique_ptr<juce::XmlElement> xmlState (getXmlFromBinary (data, sizeInBytes));
+    if (xmlState != nullptr && xmlState->hasTagName (apvts.state.getType()))
+        apvts.replaceState (juce::ValueTree::fromXml (*xmlState));
+}
 
-    // Kanan: Tombol Tambah/Kurangi CH, Scan VST3, serta Gain, Pan & 3 AUX Sends
-    auto rightControls = topRack.reduced (4, 0);
-    auto btnRow = rightControls.removeFromTop (26);
-    int btnW = btnRow.getWidth() / 3;
-    addChBtn.setBounds  (btnRow.removeFromLeft (btnW).reduced (2));
-    remChBtn.setBounds  (btnRow.removeFromLeft (btnW).reduced (2));
-    scanVstBtn.setBounds (btnRow.reduced (2));
-
-    rightControls.removeFromTop (12);
-    int kw = rightControls.getWidth() / 5;
-    auto layoutKnob = [&] (juce::Slider& k, juce::Label& lbl)
-    {
-        auto slot = rightControls.removeFromLeft (kw).reduced (2);
-        lbl.setBounds (slot.removeFromTop (18));
-        k.setBounds (slot.removeFromTop (110));
-    };
-    layoutKnob (gainKnob, gainLbl);
-    layoutKnob (panKnob,  panLbl);
-    layoutKnob (fx1Knob,  fx1Lbl);
-    layoutKnob (fx2Knob,  fx2Lbl);
-    layoutKnob (fx3Knob,  fx3Lbl);
-
-    // Bagian Bawah: Mixer Strips dengan Panel Potensiometer Gain & Pan per Channel
-    area.removeFromTop (6);
-    int visibleCount = 11 + extraChannelsShown;
-    int stripW = area.getWidth() / visibleCount;
-    for (int i = 0; i < GOMBESMixAudioProcessor::numChannels; ++i)
-    {
-        if (! isChannelVisible (i))
-            continue;
-
-        auto col = area.removeFromLeft (stripW).reduced (2);
-        strips[i].nameLabel.setBounds (col.removeFromTop (20));
-        col.removeFromTop (2);
-        strips[i].inBox.setBounds (col.removeFromTop (20));
-        col.removeFromTop (2);
-        strips[i].outBox.setBounds (col.removeFromTop (20));
-        col.removeFromTop (4);
-
-        // Panel Potensiometer GAIN & PAN berdampingan di tiap channel strip
-        auto potRow = col.removeFromTop (52);
-        auto gainCol = potRow.removeFromLeft (potRow.getWidth() / 2);
-        strips[i].gainLbl.setBounds  (gainCol.removeFromTop (12));
-        strips[i].gainKnob.setBounds (gainCol);
-
-        strips[i].panLbl.setBounds  (potRow.removeFromTop (12));
-        strips[i].panKnob.setBounds (potRow);
-
-        col.removeFromTop (4);
-        strips[i].selectBtn.setBounds (col.removeFromTop (20));
-        col.removeFromTop (2);
-
-        auto smRow = col.removeFromTop (20);
-        strips[i].soloBtn.setBounds (smRow.removeFromLeft (smRow.getWidth() / 2).reduced (1));
-        strips[i].muteBtn.setBounds (smRow.reduced (1));
-
-        col.removeFromTop (4);
-        strips[i].fader.setBounds (col.withTrimmedRight (10));
-    }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
+{
+    return new GOMBESMixAudioProcessor();
 }
