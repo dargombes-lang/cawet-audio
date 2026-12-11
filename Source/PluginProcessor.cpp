@@ -7,7 +7,7 @@ GOMBESMixAudioProcessor::GOMBESMixAudioProcessor()
                       .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMETERS", createParameterLayout())
 {
-    formatManager.addDefaultFormats();
+   formatManager.addFormat (std::make_unique<juce::VST3PluginFormat>()); 
 
     for (auto& lvl : channelLevels)
         lvl.store (0.0f);
