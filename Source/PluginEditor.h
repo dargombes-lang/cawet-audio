@@ -1,83 +1,89 @@
 #pragma once
 
 #include <JuceHeader.h>
-#include "PluginProcessor.h"
 #include <array>
+#include <vector>
 #include <memory>
+#include <atomic>
 
-class GOMBESMixAudioProcessorEditor : public juce::AudioProcessorEditor,
-                                      private juce::Timer
+class GOMBESMixAudioProcessor : public juce::AudioProcessor
 {
 public:
-    explicit GOMBESMixAudioProcessorEditor (GOMBESMixAudioProcessor&);
-    ~GOMBESMixAudioProcessorEditor() override;
+    GOMBESMixAudioProcessor();
+    ~GOMBESMixAudioProcessor() override;
 
-    void paint (juce::Graphics&) override;
-    void resized() override;
+    //==============================================================================
+    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override;
+
+   #ifndef JucePlugin_PreferredChannelConfigurations
+    bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
+   #endif
+
+    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+
+    //==============================================================================
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override;
+
+    //==============================================================================
+    const juce::String getName() const override;
+
+    bool acceptsMidi() const override;
+    bool producesMidi() const override;
+    bool isMidiEffect() const override;
+    double getTailLengthSeconds() const override;
+
+    //==============================================================================
+    int getNumPrograms() override;
+    int getCurrentProgram() override;
+    void setCurrentProgram (int index) override;
+    const juce::String getProgramName (int index) override;
+    void changeProgramName (int index, const juce::String& newName) override;
+
+    //==============================================================================
+    void getStateInformation (juce::MemoryBlock& destData) override;
+    void setStateInformation (const void* data, int sizeInBytes) override;
+
+    //==============================================================================
+    static constexpr int numChannels = 16;
+    static constexpr int numInsertSlots = 10;
+
+    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+    juce::AudioProcessorValueTreeState apvts;
+
+    // Level meter per channel
+    std::array<std::atomic<float>, numChannels> channelLevels {};
+
+    // VST3 Plugin Hosting & Insert Management
+    juce::AudioPluginFormatManager formatManager;
+    juce::KnownPluginList knownPlugins;
+
+    void scanSystemVST3Plugins();
+    void loadInsertPlugin (int channelIndex, int slotIndex, const juce::PluginDescription& desc);
+    void removeInsertPlugin (int channelIndex, int slotIndex);
+    juce::AudioPluginInstance* getInsertPlugin (int channelIndex, int slotIndex);
+    juce::String getInsertSlotName (int channelIndex, int slotIndex) const;
+
+    juce::CriticalSection insertLock;
+    std::array<std::array<std::unique_ptr<juce::AudioPluginInstance>, numInsertSlots>, numChannels> insertSlots;
 
 private:
-    void timerCallback() override;
-    void selectChannel (int index);
-    void refreshInsertButtons();
-    void handleInsertSlotClick (int slotIndex);
-    bool isChannelVisible (int index) const;
-    void updateChannelVisibility();
-
-    struct ChannelStrip
+    //==============================================================================
+    struct ChannelEQ
     {
-        juce::Label nameLabel;
-        juce::ComboBox inBox;
-        juce::ComboBox outBox;
-
-        // Potensiometer Gain & Pan per channel strip
-        juce::Label gainLbl;
-        juce::Slider gainKnob;
-        juce::Label panLbl;
-        juce::Slider panKnob;
-
-        juce::TextButton selectBtn { "SEL" };
-        juce::TextButton soloBtn   { "S" };
-        juce::TextButton muteBtn   { "M" };
-        juce::Slider fader;
-        float meterLevel = 0.0f;
-
-        std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> inAttach;
-        std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> outAttach;
-        std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>   stripGainAttach;
-        std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>   stripPanAttach;
-        std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>   faderAttach;
-        std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>   soloAttach;
-        std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>   muteAttach;
+        juce::dsp::IIR::Filter<float> lowShelf;
+        juce::dsp::IIR::Filter<float> lowMid;
+        juce::dsp::IIR::Filter<float> highMid;
+        juce::dsp::IIR::Filter<float> highShelf;
     };
 
-    GOMBESMixAudioProcessor& audioProcessor;
-    std::array<ChannelStrip, GOMBESMixAudioProcessor::numChannels> strips;
+    std::array<ChannelEQ, numChannels> channelEQs;
+    double currentSampleRate = 44100.0;
+    int currentBlockSize = 512;
 
-    int selectedChannel = 0;
-    int extraChannelsShown = 0;
+    void processChannelChain (int channelIndex, juce::AudioBuffer<float>& buffer);
 
-    // Top Rack Controls
-    juce::TextButton addChBtn   { "+ TAMBAH CH (0/5)" };
-    juce::TextButton remChBtn   { "- KURANGI CH" };
-    juce::TextButton scanVstBtn { "SCAN VST3" };
-
-    juce::Slider gainKnob, panKnob, fx1Knob, fx2Knob, fx3Knob;
-    juce::Label  gainLbl,  panLbl,  fx1Lbl,  fx2Lbl,  fx3Lbl;
-
-    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> gainAttach, panAttach, fx1Attach, fx2Attach, fx3Attach;
-
-    // 4-Band EQ Controls
-    juce::ToggleButton eqOnBtn { "EQ ON" };
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> eqOnAttach;
-
-    std::array<juce::Label, 4>  eqBandLabels;
-    std::array<juce::Slider, 4> eqGainKnobs;
-    std::array<juce::Slider, 4> eqFreqKnobs;
-    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 4> eqGainAttaches;
-    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 4> eqFreqAttaches;
-
-    // 10 Insert Slots
-    std::array<juce::TextButton, 10> insertButtons;
-
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GOMBESMixAudioProcessorEditor)
+    //==============================================================================
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GOMBESMixAudioProcessor)
 };
