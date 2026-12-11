@@ -12,6 +12,7 @@ public:
     GOMBESMixAudioProcessor();
     ~GOMBESMixAudioProcessor() override;
 
+    //==============================================================================
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
 
@@ -21,9 +22,11 @@ public:
 
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
+    //==============================================================================
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override;
 
+    //==============================================================================
     const juce::String getName() const override;
 
     bool acceptsMidi() const override;
@@ -31,35 +34,42 @@ public:
     bool isMidiEffect() const override;
     double getTailLengthSeconds() const override;
 
+    //==============================================================================
     int getNumPrograms() override;
     int getCurrentProgram() override;
     void setCurrentProgram (int index) override;
     const juce::String getProgramName (int index) override;
     void changeProgramName (int index, const juce::String& newName) override;
 
+    //==============================================================================
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
     //==============================================================================
+    static constexpr int numChannels = 16;
+    static constexpr int numInsertSlots = 10;
+
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     juce::AudioProcessorValueTreeState apvts;
 
-    static constexpr int numChannels = 8;
-    static constexpr int numInsertSlots = 4;
-
-    // Level meter per channel yang dibaca oleh PluginEditor.cpp (baris 319)
+    // Level meter per channel
     std::array<std::atomic<float>, numChannels> channelLevels {};
 
-    // Manajemen plugin insert yang dipanggil oleh PluginEditor.cpp (baris 230-246)
-    juce::AudioPluginInstance* getInsertPlugin (int channelIndex, int slotIndex);
-    void removeInsertPlugin (int channelIndex, int slotIndex);
+    // VST3 Plugin Hosting & Insert Management
+    juce::AudioPluginFormatManager formatManager;
+    juce::KnownPluginList knownPlugins;
+
     void scanSystemVST3Plugins();
     void loadInsertPlugin (int channelIndex, int slotIndex, const juce::PluginDescription& desc);
+    void removeInsertPlugin (int channelIndex, int slotIndex);
+    juce::AudioPluginInstance* getInsertPlugin (int channelIndex, int slotIndex);
+    juce::String getInsertSlotName (int channelIndex, int slotIndex) const;
 
     juce::CriticalSection insertLock;
     std::array<std::array<std::unique_ptr<juce::AudioPluginInstance>, numInsertSlots>, numChannels> insertSlots;
 
 private:
+    //==============================================================================
     struct ChannelEQ
     {
         juce::dsp::IIR::Filter<float> lowShelf;
@@ -69,7 +79,11 @@ private:
     };
 
     std::array<ChannelEQ, numChannels> channelEQs;
+    double processorSampleRate = 44100.0;
+    int processorBlockSize = 512;
+
     void processChannelChain (int channelIndex, juce::AudioBuffer<float>& buffer);
 
+    //==============================================================================
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GOMBESMixAudioProcessor)
 };
