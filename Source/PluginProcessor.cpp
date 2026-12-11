@@ -71,8 +71,8 @@ void GOMBESMixAudioProcessor::changeProgramName (int, const juce::String&) {}
 
 void GOMBESMixAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
-    currentSampleRate = sampleRate;
-    currentBlockSize = samplesPerBlock;
+    processorSampleRate = sampleRate;
+    processorBlockSize = samplesPerBlock;
 
     juce::dsp::ProcessSpec spec { sampleRate, static_cast<juce::uint32> (samplesPerBlock), 2 };
     for (auto& eq : channelEQs)
@@ -135,11 +135,11 @@ void GOMBESMixAudioProcessor::loadInsertPlugin (int channelIndex, int slotIndex,
         return;
 
     juce::String errorMessage;
-    auto instance = formatManager.createPluginInstance (desc, currentSampleRate, currentBlockSize, errorMessage);
+    auto instance = formatManager.createPluginInstance (desc, processorSampleRate, processorBlockSize, errorMessage);
 
     if (instance != nullptr)
     {
-        instance->prepareToPlay (currentSampleRate, currentBlockSize);
+        instance->prepareToPlay (processorSampleRate, processorBlockSize);
         const juce::ScopedLock sl (insertLock);
         insertSlots[channelIndex][slotIndex] = std::move (instance);
     }
@@ -200,7 +200,7 @@ void GOMBESMixAudioProcessor::processChannelChain (int channelIndex, juce::Audio
     if (apvts.getRawParameterValue ("eq_on_" + idStr)->load() > 0.5f)
     {
         auto& eq = channelEQs[channelIndex];
-        double sr = getSampleRate() > 0.0 ? getSampleRate() : currentSampleRate;
+        double sr = getSampleRate() > 0.0 ? getSampleRate() : processorSampleRate;
 
         float g1 = juce::Decibels::decibelsToGain (apvts.getRawParameterValue ("eq1_g_" + idStr)->load());
         float f1 = apvts.getRawParameterValue ("eq1_f_" + idStr)->load();
