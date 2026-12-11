@@ -14,6 +14,7 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void mouseDown (const juce::MouseEvent& e) override;
 
 private:
     void timerCallback() override;
@@ -22,6 +23,7 @@ private:
     void handleInsertSlotClick (int slotIndex);
     bool isChannelVisible (int index) const;
     void updateChannelVisibility();
+    void toggleMatrixView();
 
     struct ChannelStrip
     {
@@ -54,10 +56,17 @@ private:
 
     int selectedChannel = 0;
     int extraChannelsShown = 0;
+    bool showMatrixView = false;
 
-    juce::TextButton addChBtn   { "+ TAMBAH CH (0/5)" };
-    juce::TextButton remChBtn   { "- KURANGI CH" };
-    juce::TextButton scanVstBtn { "SCAN VST3" };
+    juce::TextButton matrixToggleBtn { "ROUTING MATRIX (20x20)" };
+    juce::TextButton matrixResetBtn  { "RESET MATRIX" };
+    juce::TextButton addChBtn        { "+ TAMBAH CH (0/5)" };
+    juce::TextButton remChBtn        { "- KURANGI CH" };
+    juce::TextButton scanVstBtn      { "SCAN VST3" };
+
+    // 20 Output Fader untuk tampilan TUSBAudio Routing Matrix
+    std::array<juce::Slider, GOMBESMixAudioProcessor::matrixSize> matrixColFaders;
+    juce::Rectangle<int> matrixGridBounds;
 
     juce::Slider gainKnob, panKnob, fx1Knob, fx2Knob, fx3Knob;
     juce::Label  gainLbl,  panLbl,  fx1Lbl,  fx2Lbl,  fx3Lbl;
