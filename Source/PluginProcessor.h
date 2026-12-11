@@ -48,12 +48,23 @@ public:
     //==============================================================================
     static constexpr int numChannels = 16;
     static constexpr int numInsertSlots = 10;
+    static constexpr int matrixSize = 20; // 20x20 TUSBAudio Midiplus 4 Pro OTG Matrix
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     juce::AudioProcessorValueTreeState apvts;
 
-    // Level meter per channel
+    // Level meter per channel strip & matriks 20x20
     std::array<std::atomic<float>, numChannels> channelLevels {};
+    std::array<std::atomic<float>, matrixSize>  matrixRowLevels {};
+    std::array<std::atomic<float>, matrixSize>  matrixColLevels {};
+
+    // Matriks 20x20: [row (0..19)][col (0..19)] -> 1.0f (100% Hijau) atau 0.0f (0% Merah)
+    std::array<std::array<std::atomic<float>, matrixSize>, matrixSize> routingMatrix {};
+    std::array<std::atomic<float>, matrixSize> matrixOutGains {};
+
+    void resetDefaultTUSBAudioMatrix();
+    void toggleMatrixCell (int row, int col);
+    void setMatrixOutputGain (int col, float linearGain);
 
     // VST3 Plugin Hosting & Insert Management
     juce::AudioPluginFormatManager formatManager;
@@ -64,6 +75,9 @@ public:
     void removeInsertPlugin (int channelIndex, int slotIndex);
     juce::AudioPluginInstance* getInsertPlugin (int channelIndex, int slotIndex);
     juce::String getInsertSlotName (int channelIndex, int slotIndex) const;
+
+    void configureMidiplus4ProOTG (juce::AudioDeviceManager* deviceManager);
+    juce::String getActiveOutputDeviceName() const { return activeOutputDevice; }
 
     juce::CriticalSection insertLock;
     std::array<std::array<std::unique_ptr<juce::AudioPluginInstance>, numInsertSlots>, numChannels> insertSlots;
@@ -81,6 +95,7 @@ private:
     std::array<ChannelEQ, numChannels> channelEQs;
     double processorSampleRate = 44100.0;
     int processorBlockSize = 512;
+    juce::String activeOutputDevice { "Midiplus Studio 4 Pro OTG" };
 
     void processChannelChain (int channelIndex, juce::AudioBuffer<float>& buffer);
 
