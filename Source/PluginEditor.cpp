@@ -21,27 +21,44 @@ namespace
             delete this;
         }
     };
+
+    const juce::StringArray kMatrixRowNames {
+        "Application Playback 1", "Application Playback 2", "Application Playback 3", "Application Playback 4",
+        "Device Input 1",         "Device Input 2",         "Device Input 3",         "Device Input 4",
+        "Virtual Playback 1",     "Virtual Playback 2",     "Virtual Playback 3",     "Virtual Playback 4",
+        "Virtual Playback 5",     "Virtual Playback 6",     "Virtual Playback 7",     "Virtual Playback 8",
+        "Virtual Playback 9",     "Virtual Playback 10",    "Virtual Playback 11",    "Virtual Playback 12"
+    };
+
+    const juce::StringArray kMatrixColNames {
+        "Device\nOutput 1",       "Device\nOutput 2",       "Device\nOutput 3",       "Device\nOutput 4",
+        "App\nRecording 1",       "App\nRecording 2",       "App\nRecording 3",       "App\nRecording 4",
+        "Virtual\nRecording 1",   "Virtual\nRecording 2",   "Virtual\nRecording 3",   "Virtual\nRecording 4",
+        "Virtual\nRecording 5",   "Virtual\nRecording 6",   "Virtual\nRecording 7",   "Virtual\nRecording 8",
+        "Virtual\nRecording 9",   "Virtual\nRecording 10",  "Virtual\nRecording 11",  "Virtual\nRecording 12"
+    };
 }
 
 GOMBESMixAudioProcessorEditor::GOMBESMixAudioProcessorEditor (GOMBESMixAudioProcessor& p)
     : AudioProcessorEditor (&p), audioProcessor (p)
 {
     const juce::StringArray names {
-        "VOKAL", "MONO 2", "STEREO 1", "MUSIK",
+        "DEV IN 1 (VOK)", "DEV IN 2 (INST)", "APP PLAY 1+2", "VIRT PLAY 1+2",
         "EXTRA 1", "EXTRA 2", "EXTRA 3", "EXTRA 4", "EXTRA 5",
         "REVERB", "DELAY", "HARMONY",
-        "BUS 1", "BUS 2", "BUS 3", "MASTER"
+        "VOCAL SUB", "MUSIC SUB", "STREAM BUS", "MASTER"
     };
 
     const juce::StringArray inChoices {
-        "IN 1 (Mono)", "IN 2 (Mono)", "IN 3 (Mono)", "IN 4 (Mono)",
-        "IN 1+2 (Stereo)", "IN 3+4 (Stereo)", "IN 5+6 (Stereo)", "IN 7+8 (Stereo)", "IN 9+10 (Stereo)",
-        "FX / BUS", "OFF"
+        "Device Input 1", "Device Input 2", "Device Input 3", "Device Input 4",
+        "Device Input 1+2", "Device Input 3+4",
+        "App Playback 1+2", "Virtual Play 1+2", "Virtual Play 3+4", "Virtual Play 7+8",
+        "OFF"
     };
 
     const juce::StringArray outChoices {
-        "MASTER", "BUS 1", "BUS 2", "BUS 3",
-        "OUT 1+2", "OUT 3+4", "OUT 5+6", "OUT 7+8", "ALL OUT"
+        "MASTER (Dev Out 1+2)", "BUS 1 (Vocal Sub)", "BUS 2 (Music Sub)", "BUS 3 (Stream Bus)",
+        "Device Out 1+2", "Device Out 3+4", "Virtual Rec 1+2", "Virtual Rec 7+8", "ALL OUT"
     };
 
     for (int i = 0; i < GOMBESMixAudioProcessor::numChannels; ++i)
@@ -65,13 +82,12 @@ GOMBESMixAudioProcessorEditor::GOMBESMixAudioProcessorEditor (GOMBESMixAudioProc
         addAndMakeVisible (st.nameLabel);
 
         st.inBox.addItemList (inChoices, 1);
-        st.inBox.setEnabled (i < 12);
+        st.inBox.setEnabled (i < 9);
         addAndMakeVisible (st.inBox);
 
         st.outBox.addItemList (outChoices, 1);
         addAndMakeVisible (st.outBox);
 
-        // Potensiometer GAIN per channel strip
         st.gainLbl.setText ("GAIN", juce::dontSendNotification);
         st.gainLbl.setJustificationType (juce::Justification::centred);
         st.gainLbl.setFont (juce::FontOptions (9.5f, juce::Font::bold));
@@ -84,7 +100,6 @@ GOMBESMixAudioProcessorEditor::GOMBESMixAudioProcessorEditor (GOMBESMixAudioProc
         st.gainKnob.setColour (juce::Slider::rotarySliderFillColourId, juce::Colours::orange);
         addAndMakeVisible (st.gainKnob);
 
-        // Potensiometer PAN per channel strip
         st.panLbl.setText ("PAN", juce::dontSendNotification);
         st.panLbl.setJustificationType (juce::Justification::centred);
         st.panLbl.setFont (juce::FontOptions (9.5f, juce::Font::bold));
@@ -125,6 +140,36 @@ GOMBESMixAudioProcessorEditor::GOMBESMixAudioProcessorEditor (GOMBESMixAudioProc
         st.soloAttach      = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>   (audioProcessor.apvts, "solo_" + idStr, st.soloBtn);
         st.muteAttach      = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>   (audioProcessor.apvts, "mute_" + idStr, st.muteBtn);
     }
+
+    // 20 Fader Output TUSBAudio Routing Matrix
+    for (int c = 0; c < GOMBESMixAudioProcessor::matrixSize; ++c)
+    {
+        auto& f = matrixColFaders[c];
+        f.setSliderStyle (juce::Slider::LinearVertical);
+        f.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+        f.setRange (0.0, 1.5, 0.01);
+        f.setValue (1.0, juce::dontSendNotification);
+        f.setColour (juce::Slider::thumbColourId, juce::Colour (0xff1565c0));
+        f.onValueChange = [this, c]
+        {
+            audioProcessor.setMatrixOutputGain (c, static_cast<float> (matrixColFaders[c].getValue()));
+        };
+        addChildComponent (f);
+    }
+
+    matrixToggleBtn.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff00b0ff));
+    matrixToggleBtn.onClick = [this] { toggleMatrixView(); };
+    addAndMakeVisible (matrixToggleBtn);
+
+    matrixResetBtn.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff455a64));
+    matrixResetBtn.onClick = [this]
+    {
+        audioProcessor.resetDefaultTUSBAudioMatrix();
+        for (int c = 0; c < GOMBESMixAudioProcessor::matrixSize; ++c)
+            matrixColFaders[c].setValue (1.0, juce::dontSendNotification);
+        repaint();
+    };
+    addChildComponent (matrixResetBtn);
 
     addChBtn.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff00897b));
     addChBtn.onClick = [this]
@@ -209,7 +254,7 @@ GOMBESMixAudioProcessorEditor::GOMBESMixAudioProcessorEditor (GOMBESMixAudioProc
     }
 
     selectChannel (0);
-    setSize (1260, 820);
+    setSize (1320, 860);
     updateChannelVisibility();
     startTimerHz (30);
 }
@@ -217,6 +262,16 @@ GOMBESMixAudioProcessorEditor::GOMBESMixAudioProcessorEditor (GOMBESMixAudioProc
 GOMBESMixAudioProcessorEditor::~GOMBESMixAudioProcessorEditor()
 {
     stopTimer();
+}
+
+void GOMBESMixAudioProcessorEditor::toggleMatrixView()
+{
+    showMatrixView = ! showMatrixView;
+    matrixToggleBtn.setButtonText (showMatrixView ? "KEMBALI KE MIXER" : "ROUTING MATRIX (20x20)");
+    matrixToggleBtn.setColour (juce::TextButton::buttonColourId,
+                               showMatrixView ? juce::Colour (0xff00c853) : juce::Colour (0xff00b0ff));
+    matrixResetBtn.setVisible (showMatrixView);
+    updateChannelVisibility();
 }
 
 void GOMBESMixAudioProcessorEditor::refreshInsertButtons()
@@ -290,6 +345,9 @@ void GOMBESMixAudioProcessorEditor::handleInsertSlotClick (int slotIndex)
 
 bool GOMBESMixAudioProcessorEditor::isChannelVisible (int index) const
 {
+    if (showMatrixView)
+        return false;
+
     if (index >= 4 && index <= 8)
         return (index - 4) < extraChannelsShown;
     return true;
@@ -297,6 +355,8 @@ bool GOMBESMixAudioProcessorEditor::isChannelVisible (int index) const
 
 void GOMBESMixAudioProcessorEditor::updateChannelVisibility()
 {
+    addChBtn.setVisible (! showMatrixView);
+    remChBtn.setVisible (! showMatrixView);
     addChBtn.setButtonText ("+ TAMBAH CH (" + juce::String (extraChannelsShown) + "/5)");
     addChBtn.setEnabled (extraChannelsShown < 5);
     remChBtn.setEnabled (extraChannelsShown > 0);
@@ -316,6 +376,9 @@ void GOMBESMixAudioProcessorEditor::updateChannelVisibility()
         strips[i].muteBtn.setVisible (vis);
         strips[i].fader.setVisible (vis);
     }
+
+    for (int c = 0; c < GOMBESMixAudioProcessor::matrixSize; ++c)
+        matrixColFaders[c].setVisible (showMatrixView);
 
     resized();
     repaint();
@@ -368,6 +431,22 @@ void GOMBESMixAudioProcessorEditor::timerCallback()
     repaint();
 }
 
+void GOMBESMixAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
+{
+    if (showMatrixView && matrixGridBounds.contains (e.getPosition()))
+    {
+        int cellW = matrixGridBounds.getWidth()  / GOMBESMixAudioProcessor::matrixSize;
+        int cellH = matrixGridBounds.getHeight() / GOMBESMixAudioProcessor::matrixSize;
+        if (cellW > 0 && cellH > 0)
+        {
+            int col = (e.x - matrixGridBounds.getX()) / cellW;
+            int row = (e.y - matrixGridBounds.getY()) / cellH;
+            audioProcessor.toggleMatrixCell (row, col);
+            repaint();
+        }
+    }
+}
+
 void GOMBESMixAudioProcessorEditor::paint (juce::Graphics& g)
 {
     g.fillAll (juce::Colour (0xff0c0e12));
@@ -379,11 +458,11 @@ void GOMBESMixAudioProcessorEditor::paint (juce::Graphics& g)
     g.drawRoundedRectangle (rackArea.toFloat(), 6.0f, 1.5f);
 
     g.setColour (juce::Colours::white);
-    g.setFont (juce::FontOptions (18.0f, juce::Font::bold));
-    g.drawText ("GOMBESMix PRO", rackArea.reduced (12, 8), juce::Justification::topLeft);
+    g.setFont (juce::FontOptions (17.0f, juce::Font::bold));
+    g.drawText ("GOMBESMix PRO  |  TUSBAUDIO MIDIPLUS 4 PRO OTG", rackArea.reduced (12, 8), juce::Justification::topLeft);
 
     g.setColour (juce::Colour (0xffff2a2a));
-    g.setFont (juce::FontOptions (26.0f, juce::Font::bold));
+    g.setFont (juce::FontOptions (25.0f, juce::Font::bold));
     g.drawText ("CH " + juce::String (selectedChannel + 1).paddedLeft ('0', 2) + " (" + strips[selectedChannel].nameLabel.getText() + ")",
                 rackArea.reduced (12, 30), juce::Justification::topLeft);
 
@@ -392,6 +471,82 @@ void GOMBESMixAudioProcessorEditor::paint (juce::Graphics& g)
     g.drawText ("10 SLOT INSERT VST3 (Klik slot untuk Muat / Buka / Hapus Plugin):",
                 rackArea.reduced (12, 64), juce::Justification::topLeft);
 
+    if (showMatrixView)
+    {
+        // Gambar 20x20 Routing Matrix ala TUSBAudio Mixer Control
+        auto matArea = getLocalBounds().withTrimmedTop (255).reduced (8);
+        g.setColour (juce::Colour (0xffeaeaea));
+        g.fillRect (matArea);
+
+        int labelColW = 165;
+        int bottomAreaH = 115;
+        auto rowHeaderArea = matArea.removeFromLeft (labelColW).withTrimmedBottom (bottomAreaH);
+        auto colFooterArea = matArea.removeFromBottom (bottomAreaH);
+        matrixGridBounds = matArea;
+
+        int cellW = matrixGridBounds.getWidth()  / GOMBESMixAudioProcessor::matrixSize;
+        int cellH = matrixGridBounds.getHeight() / GOMBESMixAudioProcessor::matrixSize;
+
+        // Label 20 Baris Sumber Input + Meter Bar Hijau di kiri
+        g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
+        for (int r = 0; r < GOMBESMixAudioProcessor::matrixSize; ++r)
+        {
+            auto rRect = juce::Rectangle<int> (rowHeaderArea.getX(), matrixGridBounds.getY() + r * cellH, labelColW - 2, cellH);
+            g.setColour (juce::Colour (0xfff5f5f5));
+            g.fillRect (rRect);
+            g.setColour (juce::Colours::grey);
+            g.drawRect (rRect, 1);
+
+            g.setColour (juce::Colours::black);
+            g.drawText (kMatrixRowNames[r], rRect.reduced (4, 1), juce::Justification::topLeft);
+
+            float lvl = juce::jlimit (0.0f, 1.0f, audioProcessor.matrixRowLevels[r].load());
+            auto meterBg = rRect.removeFromBottom (4).reduced (2, 0);
+            g.setColour (juce::Colours::darkgrey);
+            g.fillRect (meterBg);
+            g.setColour (juce::Colour (0xff00c853));
+            g.fillRect (meterBg.withWidth (static_cast<int> (lvl * meterBg.getWidth())));
+        }
+
+        // Grid 20x20 Sel Hijau (100%) / Merah (0%)
+        g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
+        for (int r = 0; r < GOMBESMixAudioProcessor::matrixSize; ++r)
+        {
+            for (int c = 0; c < GOMBESMixAudioProcessor::matrixSize; ++c)
+            {
+                auto cell = juce::Rectangle<int> (matrixGridBounds.getX() + c * cellW,
+                                                  matrixGridBounds.getY() + r * cellH,
+                                                  cellW, cellH);
+                bool active = audioProcessor.routingMatrix[r][c].load() > 0.5f;
+                g.setColour (active ? juce::Colour (0xff00ff00) : juce::Colour (0xffff0000));
+                g.fillRect (cell);
+                g.setColour (juce::Colours::black);
+                g.drawRect (cell, 1);
+                g.drawText (active ? "100%" : "0%", cell, juce::Justification::centred);
+            }
+        }
+
+        // Header Kolom Output & Level Meter Vertikal di sebelah Fader
+        g.setFont (juce::FontOptions (8.5f, juce::Font::bold));
+        for (int c = 0; c < GOMBESMixAudioProcessor::matrixSize; ++c)
+        {
+            auto cRect = juce::Rectangle<int> (matrixGridBounds.getX() + c * cellW, colFooterArea.getY(), cellW, colFooterArea.getHeight());
+            g.setColour (juce::Colours::grey);
+            g.drawRect (cRect, 1);
+            g.setColour (juce::Colours::black);
+            g.drawFittedText (kMatrixColNames[c], cRect.removeFromTop (28).reduced (1), juce::Justification::centred, 2);
+
+            float lvl = juce::jlimit (0.0f, 1.0f, audioProcessor.matrixColLevels[c].load());
+            auto mBar = cRect.removeFromLeft (10).reduced (2, 4);
+            g.setColour (juce::Colours::darkgrey);
+            g.fillRect (mBar);
+            g.setColour (juce::Colour (0xff00a000));
+            g.fillRect (mBar.removeFromBottom (static_cast<int> (lvl * mBar.getHeight())));
+        }
+        return;
+    }
+
+    // Mode Normal: Mixer Strips
     for (int i = 0; i < GOMBESMixAudioProcessor::numChannels; ++i)
     {
         if (! isChannelVisible (i))
@@ -419,7 +574,6 @@ void GOMBESMixAudioProcessorEditor::resized()
     auto area = getLocalBounds().reduced (6);
     auto topRack = area.removeFromTop (245).reduced (10, 8);
 
-    // Kiri: Judul Channel + 10 Slot Insert Plugin (2 kolom x 5 baris)
     auto leftRack = topRack.removeFromLeft (360);
     leftRack.removeFromTop (74);
     for (int r = 0; r < 5; ++r)
@@ -429,7 +583,6 @@ void GOMBESMixAudioProcessorEditor::resized()
         insertButtons[r + 5].setBounds (row.reduced (2));
     }
 
-    // Tengah: 4-Band Parametric EQ untuk Channel Terpilih
     auto eqRack = topRack.removeFromLeft (430).reduced (6, 0);
     auto eqHeader = eqRack.removeFromTop (24);
     eqOnBtn.setBounds (eqHeader.removeFromLeft (90));
@@ -442,21 +595,29 @@ void GOMBESMixAudioProcessorEditor::resized()
         eqFreqKnobs[b].setBounds (bCol);
     }
 
-    // Kanan: Tombol Tambah/Kurangi CH, Scan VST3, serta Gain, Pan & 3 AUX Sends
     auto rightControls = topRack.reduced (4, 0);
-    auto btnRow = rightControls.removeFromTop (26);
-    int btnW = btnRow.getWidth() / 3;
-    addChBtn.setBounds  (btnRow.removeFromLeft (btnW).reduced (2));
-    remChBtn.setBounds  (btnRow.removeFromLeft (btnW).reduced (2));
-    scanVstBtn.setBounds (btnRow.reduced (2));
+    auto btnRow1 = rightControls.removeFromTop (24);
+    matrixToggleBtn.setBounds (btnRow1.removeFromLeft (btnRow1.getWidth() * 2 / 3).reduced (1));
+    scanVstBtn.setBounds      (btnRow1.reduced (1));
 
-    rightControls.removeFromTop (12);
+    auto btnRow2 = rightControls.removeFromTop (24);
+    if (showMatrixView)
+    {
+        matrixResetBtn.setBounds (btnRow2.reduced (1));
+    }
+    else
+    {
+        addChBtn.setBounds (btnRow2.removeFromLeft (btnRow2.getWidth() / 2).reduced (1));
+        remChBtn.setBounds (btnRow2.reduced (1));
+    }
+
+    rightControls.removeFromTop (6);
     int kw = rightControls.getWidth() / 5;
     auto layoutKnob = [&] (juce::Slider& k, juce::Label& lbl)
     {
         auto slot = rightControls.removeFromLeft (kw).reduced (2);
-        lbl.setBounds (slot.removeFromTop (18));
-        k.setBounds (slot.removeFromTop (110));
+        lbl.setBounds (slot.removeFromTop (16));
+        k.setBounds (slot.removeFromTop (102));
     };
     layoutKnob (gainKnob, gainLbl);
     layoutKnob (panKnob,  panLbl);
@@ -464,7 +625,23 @@ void GOMBESMixAudioProcessorEditor::resized()
     layoutKnob (fx2Knob,  fx2Lbl);
     layoutKnob (fx3Knob,  fx3Lbl);
 
-    // Bagian Bawah: Mixer Strips dengan Panel Potensiometer Gain & Pan per Channel
+    if (showMatrixView)
+    {
+        auto matArea = getLocalBounds().withTrimmedTop (255).reduced (8);
+        int labelColW = 165;
+        int bottomAreaH = 115;
+        matArea.removeFromLeft (labelColW);
+        auto colFooterArea = matArea.removeFromBottom (bottomAreaH);
+        int cellW = matArea.getWidth() / GOMBESMixAudioProcessor::matrixSize;
+
+        for (int c = 0; c < GOMBESMixAudioProcessor::matrixSize; ++c)
+        {
+            auto cRect = juce::Rectangle<int> (matArea.getX() + c * cellW, colFooterArea.getY() + 28, cellW, bottomAreaH - 28);
+            matrixColFaders[c].setBounds (cRect.withTrimmedLeft (10).reduced (2, 2));
+        }
+        return;
+    }
+
     area.removeFromTop (6);
     int visibleCount = 11 + extraChannelsShown;
     int stripW = area.getWidth() / visibleCount;
@@ -481,7 +658,6 @@ void GOMBESMixAudioProcessorEditor::resized()
         strips[i].outBox.setBounds (col.removeFromTop (20));
         col.removeFromTop (4);
 
-        // Panel Potensiometer GAIN & PAN berdampingan di tiap channel strip
         auto potRow = col.removeFromTop (52);
         auto gainCol = potRow.removeFromLeft (potRow.getWidth() / 2);
         strips[i].gainLbl.setBounds  (gainCol.removeFromTop (12));
