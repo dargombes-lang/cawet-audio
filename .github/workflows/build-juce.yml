@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - root
 
 jobs:
   build-windows:
@@ -12,18 +13,54 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
-      - name: Clone JUCE Framework
-        run: git clone --depth 1 https://github.com/juce-framework/JUCE.git external/JUCE
+      - name: Checkout JUCE Framework
+        uses: actions/checkout@v4
+        with:
+          repository: juce-framework/JUCE
+          ref: 8.0.4
+          path: JUCE
 
-      - name: Configure CMake
-        run: cmake -B build
+      - name: Setup MSVC & CMake
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Configure CMake (x64 + ASIO + WebView2)
+        shell: pwsh
+        run: |
+          cmake -B build -G "Visual Studio 17 2022" -A x64 -DJUCE_DIR="$PWD/JUCE"
 
       - name: Build VST3 and Standalone EXE
-        run: cmake --build build --config Release
+        shell: pwsh
+        run: |
+          cmake --build build --config Release --parallel
+
+      - name: Package Standalone, VST3, and Web Assets
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+
+          $artefactsDir = "build/GOMBESMixPRO_artefacts/Release"
+          if (Test-Path "$artefactsDir/Standalone") {
+            Copy-Item -Path "$artefactsDir/Standalone/*.exe" -Destination dist -Force -ErrorAction SilentlyContinue
+          }
+          if (Test-Path "$artefactsDir/VST3") {
+            Copy-Item -Path "$artefactsDir/VST3/*" -Destination dist -Recurse -Force -ErrorAction SilentlyContinue
+          }
+
+          Get-ChildItem -Path build -Recurse -Filter "*.exe" |
+            Where-Object { $_.FullName -notmatch "CMake|CompilerId" } |
+            Copy-Item -Destination dist -Force -ErrorAction SilentlyContinue
+
+          foreach ($asset in @("index.html", "app.js", "logo bintoro.jpg")) {
+            if (Test-Path $asset) {
+              Copy-Item -Path $asset -Destination dist -Force
+            }
+          }
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: GOMBESMixPRO-VST3-and-Standalone
-          path: build/GOMBESMixPRO_artefacts/Release/**/*
+          path: dist/**/*
