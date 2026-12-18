@@ -141,6 +141,38 @@
   const linearToDb = (lin) => (lin <= 0.00001 ? -100 : 20 * Math.log10(lin));
   const clamp = (val, min, max) => Math.min(max, Math.max(min, val));
 
+  // JUCE WebView2 Bridge Helper
+  const isJuceHost = () =>
+    Boolean(window.__JUCE__?.backend || window.chrome?.webview?.postMessage);
+
+  function postToHost(payload) {
+    if (!isJuceHost()) return;
+    try {
+      if (window.__JUCE__?.backend?.emitEvent) {
+        window.__JUCE__.backend.emitEvent("cawetBridge", payload);
+      } else if (window.chrome?.webview?.postMessage) {
+        window.chrome.webview.postMessage(payload);
+      }
+    } catch (_) {}
+  }
+
+  function sendRoutingToHost() {
+    postToHost({
+      type: "routing",
+      input: el("inputSelect")?.value || "",
+      output: el("outputSelect")?.value || "",
+      channelMode: el("outChannelMode")?.value || "stereo",
+    });
+  }
+
+  function sendMasterToHost() {
+    postToHost({
+      type: "masterGain",
+      db: finalMasterDb,
+      muted: finalMasterMuted,
+    });
+  }
+
   function updateFinalMasterDsp() {
     if (!audioCtx || !finalMasterGainNode) return;
     const now = audioCtx.currentTime;
@@ -443,6 +475,7 @@
     applySingleBandDSP(idx);
     syncSingleFaderUI(idx);
     drawEqAndRta();
+    postToHost({ type: "bandGain", band: idx, gain: clamped });
   }
 
   function setBandBandwidthQ(idx, newQ) {
@@ -452,6 +485,7 @@
     applySingleBandDSP(idx);
     syncSingleFaderUI(idx);
     drawEqAndRta();
+    postToHost({ type: "bandQ", band: idx, q: clampedQ });
   }
 
   function build32FaderUI() {
@@ -538,6 +572,7 @@
         syncSingleFaderUI(idx);
         applySingleBandDSP(idx);
         drawEqAndRta();
+        postToHost({ type: "bandMute", band: idx, muted: bands[idx].muted });
       });
 
       gainWrap.appendChild(gainKnob);
@@ -852,6 +887,7 @@
       syncFinalMasterLabel();
       updateFinalMasterKnobAngle();
       updateFinalMasterDsp();
+      sendMasterToHost();
     };
     bindRotaryKnob(
       "finalMasterKnob",
@@ -991,6 +1027,14 @@
   }
 
   async function ensureAudioEngine() {
+    if (isJuceHost()) {
+      engineRunning = true;
+      el("engineBtn")?.classList.add("on");
+      sendRoutingToHost();
+      sendMasterToHost();
+      return;
+    }
+
     if (!audioCtx) {
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
       audioCtx = new AudioContextClass({
@@ -1101,7 +1145,6 @@
     rtaAnalyser.minDecibels = -95;
     rtaAnalyser.maxDecibels = -5;
 
-    // Gabungkan input utama & bus mic ke meter input + DSP
     preGainNode.connect(inAnalyser);
     micSumNode.connect(inAnalyser);
     preGainNode.connect(gateGainNode);
@@ -1143,7 +1186,10 @@
 
     channelSplitter.connect(channelMerger, 0, 0);
     channelSplitter.connect(channelMerger, 1, 1);
-    channelMerger.connect(audioCtx.destination);
+
+    if (!isJuceHost()) {
+      channelMerger.connect(audioCtx.destination);
+    }
 
     mediaStreamDest = audioCtx.createMediaStreamDestination();
     channelMerger.connect(mediaStreamDest);
@@ -1230,6 +1276,7 @@
   }
 
   function applyOutputChannelMode() {
+    sendRoutingToHost();
     if (!audioCtx || !channelSplitter || !channelMerger) return;
     const mode = el("outChannelMode")?.value || "stereo";
     channelSplitter.disconnect();
@@ -1323,6 +1370,13 @@
     const val = outSel.value;
     const label = outSel.options[outSel.selectedIndex]?.textContent || "Default Output";
 
+    sendRoutingToHost();
+
+    if (isJuceHost()) {
+      statusEl.textContent = `ASIO HOST ROUTING — ${label}`;
+      return;
+    }
+
     if (val.startsWith("virtual:")) {
       const pairName = val.replace("virtual:", "");
       statusEl.textContent = `AKTIFKAN ${pairName} (Studio 4 PRO OTG) DI WINDOWS SOUND (mmsys.cpl) AGAR MANDIRI`;
@@ -1368,6 +1422,13 @@
   async function connectInputSource() {
     await ensureAudioEngine();
     const inVal = el("inputSelect")?.value || "browser-audio";
+
+    sendRoutingToHost();
+
+    if (isJuceHost()) {
+      await updateOutputRouting();
+      return;
+    }
 
     if (currentStream) {
       currentStream.getTracks().forEach((t) => t.stop());
@@ -1695,7 +1756,6 @@
       }
     }
 
-    // Gambar kurva respons EQ 32-band + Sub + Master PEQ
     ctx.beginPath();
     const steps = 160;
     for (let s = 0; s <= steps; s++) {
@@ -1847,6 +1907,12 @@
 
     syncAllUI();
     applyAllFiltersToDSP();
+
+    bands.forEach((b, idx) => {
+      postToHost({ type: "bandGain", band: idx, gain: b.gain });
+      postToHost({ type: "bandQ", band: idx, q: b.q });
+      postToHost({ type: "bandMute", band: idx, muted: b.muted });
+    });
   }
 
   const micState = {
@@ -1865,6 +1931,18 @@
       highNode: null, monoMerger: null,
     },
   };
+
+  function sendMicToHost(ch) {
+    const st = micState[ch];
+    postToHost({
+      type: "mic",
+      ch,
+      active: st.active,
+      gainDb: st.gainDb,
+      pad: st.pad,
+      monoMode: parseInt(el(`mic${ch}ChannelSelect`)?.value || "0", 10),
+    });
+  }
 
   function updateMicPreampGain(ch) {
     const st = micState[ch];
@@ -1984,6 +2062,12 @@
       } catch (_) {}
       st.source = null;
     }
+    if (st.monoMerger) {
+      try {
+        st.monoMerger.disconnect();
+      } catch (_) {}
+      st.monoMerger = null;
+    }
 
     if (!deviceId) {
       st.active = false;
@@ -1991,6 +2075,17 @@
         btn.classList.remove("active-green");
         btn.innerHTML = `<span class="btn-led"></span>Mic ${ch} OFF`;
       }
+      sendMicToHost(ch);
+      return;
+    }
+
+    if (isJuceHost()) {
+      st.active = true;
+      if (btn) {
+        btn.classList.add("active-green");
+        btn.innerHTML = `<span class="btn-led"></span>Mic ${ch} ON`;
+      }
+      sendMicToHost(ch);
       return;
     }
 
@@ -2048,12 +2143,12 @@
       st.highNode.connect(st.monoMerger, 0, 0);
       st.highNode.connect(st.monoMerger, 0, 1);
 
-      // Masuk ke bus DSP utama agar ikut terbaca di meter IN, EQ, dan RTA
       st.monoMerger.connect(micSumNode);
 
       st.active = true;
       updateMicPreampGain(ch);
       updateMicParametricDSP(ch);
+      sendMicToHost(ch);
 
       if (btn) {
         btn.classList.add("active-green");
@@ -2079,11 +2174,13 @@
     if (chSel)
       chSel.onchange = () => {
         if (st.active) connectMonoMicChannel(ch);
+        else sendMicToHost(ch);
       };
 
     const setMicGain = (v) => {
       st.gainDb = clamp(Number(v.toFixed(1)), -24, 24);
       updateMicPreampGain(ch);
+      sendMicToHost(ch);
     };
     bindRotaryKnob(`mic${ch}GainKnob`, () => st.gainDb, setMicGain, -24, 24, 0.5, 0);
     makeValueEditable(`mic${ch}GainVal`, () => st.gainDb, setMicGain);
@@ -2093,6 +2190,7 @@
         st.pad = !st.pad;
         padBtn.classList.toggle("active-amber", st.pad);
         updateMicPreampGain(ch);
+        sendMicToHost(ch);
       };
     }
 
@@ -2117,6 +2215,7 @@
           updateMicPreampGain(ch);
           activeBtn.classList.remove("active-green");
           activeBtn.innerHTML = `<span class="btn-led"></span>Mic ${ch} MUTE`;
+          sendMicToHost(ch);
         }
       };
     }
@@ -2274,6 +2373,13 @@
 
   if (el("testToneBtn")) {
     el("testToneBtn").onclick = async (e) => {
+      if (isJuceHost()) {
+        testRunning = !testRunning;
+        e.currentTarget.classList.toggle("active-amber", testRunning);
+        postToHost({ type: "testTone", active: testRunning });
+        return;
+      }
+
       await ensureAudioEngine();
       if (!testRunning) {
         testOsc = audioCtx.createOscillator();
@@ -2313,6 +2419,7 @@
       }`;
       syncFinalMasterLabel();
       updateFinalMasterDsp();
+      sendMasterToHost();
     };
   }
 
@@ -2469,6 +2576,11 @@
       bands = createDefaultBands();
       syncAllUI();
       applyAllFiltersToDSP();
+      bands.forEach((b, idx) => {
+        postToHost({ type: "bandGain", band: idx, gain: 0 });
+        postToHost({ type: "bandQ", band: idx, q: b.q });
+        postToHost({ type: "bandMute", band: idx, muted: false });
+      });
     };
   }
 
@@ -2506,6 +2618,29 @@
     populateMicDevices();
   });
 
+  function bindHostTelemetry() {
+    if (window.__JUCE__?.backend?.addEventListener) {
+      window.__JUCE__.backend.addEventListener("cawetTelemetry", (data) => {
+        if (!data) return;
+        if (typeof data.inDb === "number") updateLedBar("inLedSegments", data.inDb);
+        if (typeof data.outDb === "number") {
+          lastOutDb = data.outDb;
+          updateLedBar("outLedSegments", data.outDb);
+          updateLogoRhythmLeds(data.outDb);
+        }
+        if (typeof data.inDb === "number" && typeof data.outDb === "number" && el("dbReadout")) {
+          const inStr = data.inDb <= -95 ? "-inf" : data.inDb.toFixed(1);
+          const outStr = data.outDb <= -95 ? "-inf" : data.outDb.toFixed(1);
+          el("dbReadout").textContent = `IN: ${inStr} dB | OUT: ${outStr} dB`;
+        }
+        if (typeof data.sampleRate === "number" && el("srBadge")) {
+          el("srBadge").textContent = `${(data.sampleRate / 1000).toFixed(1)} kHz`;
+        }
+      });
+    }
+    postToHost({ type: "ready" });
+  }
+
   function initApp() {
     buildLedMeters();
     build32FaderUI();
@@ -2515,6 +2650,7 @@
     drawEqAndRta();
     refreshAudioDevices(false);
     populateMicDevices();
+    bindHostTelemetry();
     requestAnimationFrame(processMeterAndGate);
   }
 
