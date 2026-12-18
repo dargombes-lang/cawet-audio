@@ -2,103 +2,85 @@
 
 #include <JuceHeader.h>
 #include <array>
-#include <vector>
-#include <memory>
 #include <atomic>
 
 class GOMBESMixAudioProcessor : public juce::AudioProcessor
 {
 public:
+    static constexpr int kNumEqBands = 32;
+    static constexpr int kMatrixSize = 20;
+
     GOMBESMixAudioProcessor();
     ~GOMBESMixAudioProcessor() override;
 
-    //==============================================================================
-    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
 
-   #ifndef JucePlugin_PreferredChannelConfigurations
-    bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
-   #endif
+    bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
+    void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
-
-    //==============================================================================
     juce::AudioProcessorEditor* createEditor() override;
-    bool hasEditor() const override;
+    bool hasEditor() const override { return true; }
 
-    //==============================================================================
-    const juce::String getName() const override;
+    const juce::String getName() const override { return JucePlugin_Name; }
+    bool acceptsMidi() const override { return false; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 0.0; }
 
-    bool acceptsMidi() const override;
-    bool producesMidi() const override;
-    bool isMidiEffect() const override;
-    double getTailLengthSeconds() const override;
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram(int) override {}
+    const juce::String getProgramName(int) override { return {}; }
+    void changeProgramName(int, const juce::String&) override {}
 
-    //==============================================================================
-    int getNumPrograms() override;
-    int getCurrentProgram() override;
-    void setCurrentProgram (int index) override;
-    const juce::String getProgramName (int index) override;
-    void changeProgramName (int index, const juce::String& newName) override;
+    void getStateInformation(juce::MemoryBlock& destData) override;
+    void setStateInformation(const void* data, int sizeInBytes) override;
 
-    //==============================================================================
-    void getStateInformation (juce::MemoryBlock& destData) override;
-    void setStateInformation (const void* data, int sizeInBytes) override;
-
-    //==============================================================================
-    static constexpr int numChannels = 16;
-    static constexpr int numInsertSlots = 10;
-    static constexpr int matrixSize = 20; // 20x20 TUSBAudio Midiplus 4 Pro OTG Matrix
-
-    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
-    juce::AudioProcessorValueTreeState apvts;
-
-    // Level meter per channel strip & matriks 20x20
-    std::array<std::atomic<float>, numChannels> channelLevels {};
-    std::array<std::atomic<float>, matrixSize>  matrixRowLevels {};
-    std::array<std::atomic<float>, matrixSize>  matrixColLevels {};
-
-    // Matriks 20x20: [row (0..19)][col (0..19)] -> 1.0f (100% Hijau) atau 0.0f (0% Merah)
-    std::array<std::array<std::atomic<float>, matrixSize>, matrixSize> routingMatrix {};
-    std::array<std::atomic<float>, matrixSize> matrixOutGains {};
-
-    void resetDefaultTUSBAudioMatrix();
-    void toggleMatrixCell (int row, int col);
-    void setMatrixOutputGain (int col, float linearGain);
-
-    // VST3 Plugin Hosting & Insert Management
-    juce::AudioPluginFormatManager formatManager;
-    juce::KnownPluginList knownPlugins;
-
-    void scanSystemVST3Plugins();
-    void loadInsertPlugin (int channelIndex, int slotIndex, const juce::PluginDescription& desc);
-    void removeInsertPlugin (int channelIndex, int slotIndex);
-    juce::AudioPluginInstance* getInsertPlugin (int channelIndex, int slotIndex);
-    juce::String getInsertSlotName (int channelIndex, int slotIndex) const;
-
-    void configureMidiplus4ProOTG (juce::AudioDeviceManager* deviceManager);
-    juce::String getActiveOutputDeviceName() const { return activeOutputDevice; }
-
-    juce::CriticalSection insertLock;
-    std::array<std::array<std::unique_ptr<juce::AudioPluginInstance>, numInsertSlots>, numChannels> insertSlots;
+    // API Bridge untuk WebView2 UI
+    void setEqBandGain(int bandIndex, float gainDb);
+    void setEqBandQ(int bandIndex, float qVal);
+    void setEqBandMute(int bandIndex, bool muted);
+    void setFinalMaster(float db, bool muted);
+    void applyAsioRoutingFromUi(const juce::String& inputId,
+                                const juce::String& outputId,
+                                const juce::String& channelMode);
+    void setMicChannelState(int ch, bool active, float gainDb, bool pad, int monoMode);
+    juce::var getUiTelemetry() const;
 
 private:
-    //==============================================================================
-    struct ChannelEQ
-    {
-        juce::dsp::IIR::Filter<float> lowShelf;
-        juce::dsp::IIR::Filter<float> lowMid;
-        juce::dsp::IIR::Filter<float> highMid;
-        juce::dsp::IIR::Filter<float> highShelf;
+    static constexpr std::array<float, kNumEqBands> kIsoFreqs = {
+        16.0f, 20.0f, 25.0f, 31.5f, 40.0f, 50.0f, 63.0f, 80.0f,
+        100.0f, 125.0f, 160.0f, 200.0f, 250.0f, 315.0f, 400.0f, 500.0f,
+        630.0f, 800.0f, 1000.0f, 1250.0f, 1600.0f, 2000.0f, 2500.0f, 3150.0f,
+        4000.0f, 5000.0f, 6300.0f, 8000.0f, 10000.0f, 12500.0f, 16000.0f, 20000.0f
     };
 
-    std::array<ChannelEQ, numChannels> channelEQs;
-    double processorSampleRate = 44100.0;
-    int processorBlockSize = 512;
-    juce::String activeOutputDevice { "Midiplus Studio 4 Pro OTG" };
+    void updateEqFilters();
 
-    void processChannelChain (int channelIndex, juce::AudioBuffer<float>& buffer);
+    double currentSampleRate = 48000.0;
+    int currentBlockSize = 512;
 
-    //==============================================================================
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GOMBESMixAudioProcessor)
+    std::array<std::atomic<float>, kNumEqBands> bandGainsDb{};
+    std::array<std::atomic<float>, kNumEqBands> bandQs{};
+    std::array<std::atomic<bool>, kNumEqBands> bandMutes{};
+
+    std::atomic<float> finalMasterDb{ 0.0f };
+    std::atomic<bool> finalMasterMuted{ false };
+
+    std::atomic<int> activeInputPair{ 0 };   // 0=1/2, 1=3/4, ...
+    std::atomic<int> activeOutputPair{ 0 };  // 0=1/2, 3=7/8, 4=9/10, 5=11/12
+    std::atomic<int> channelModeId{ 0 };     // 0=stereo, 1=mono, 2=L, 3=R
+
+    std::atomic<float> lastInRmsDb{ -100.0f };
+    std::atomic<float> lastOutRmsDb{ -100.0f };
+
+    using FilterBand = juce::dsp::ProcessorDuplicator<
+        juce::dsp::IIR::Filter<float>,
+        juce::dsp::IIR::Coefficients<float>>;
+
+    juce::OwnedArray<FilterBand> eqFilters;
+    std::array<std::array<float, kMatrixSize>, kMatrixSize> routingMatrix{};
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GOMBESMixAudioProcessor)
 };
