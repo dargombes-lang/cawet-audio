@@ -1756,20 +1756,7 @@
       }
     }
 
-    ctx.beginPath();
-    const steps = 160;
-    for (let s = 0; s <= steps; s++) {
-      const t = s / steps;
-      const freq = Math.pow(10, minLog + t * (maxLog - minLog));
-      const db = computeEqCurveDbAtFreq(freq);
-      const x = t * w;
-      const y = h / 2 - (db / eqRange) * (h * 0.4);
-      if (s === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.strokeStyle = eqBypassed ? "rgba(156, 163, 175, 0.45)" : "#f59e0b";
-    ctx.lineWidth = 2;
-    ctx.stroke();
+
   }
 
   function syncAllUI() {
