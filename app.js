@@ -2647,15 +2647,17 @@
     initApp();
   }
 })();
-const toggleMicRackBtn = document.getElementById("toggleMicRackBtn");
-const micPreampRack = document.getElementById("micPreampRack");
-
-if (toggleMicRackBtn && micPreampRack) {
-  toggleMicRackBtn.addEventListener("click", () => {
-    const isHidden = micPreampRack.style.display === "none";
-    micPreampRack.style.display = isHidden ? "" : "none";
-    toggleMicRackBtn.textContent = isHidden
-      ? "SEMBUNYIKAN MIC PREAMP"
-      : "TAMPILKAN MIC PREAMP";
+function bindRackToggle(btnId, rackId, showLabel, hideLabel) {
+  const btn = document.getElementById(btnId);
+  const rack = document.getElementById(rackId);
+  if (!btn || !rack) return;
+  btn.addEventListener("click", () => {
+    const isHidden = rack.style.display === "none";
+    rack.style.display = isHidden ? "" : "none";
+    btn.textContent = isHidden ? hideLabel : showLabel;
   });
 }
+
+bindRackToggle("toggleEq32RackBtn", "eq32Rack", "EQ 32-BAND", "TUTUP EQ 32");
+bindRackToggle("toggleSubRackBtn", "subRack", "PARAMETRIX", "TUTUP PARAMETRIX");
+bindRackToggle("toggleMicRackBtn", "micPreampRack", "MIC", "TUTUP MIC");
