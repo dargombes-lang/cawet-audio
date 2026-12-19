@@ -2668,20 +2668,19 @@ function renderActiveRack() {
       btn.classList.toggle("active-amber", isOpen);
     }
   });
-function bindRackToggleEvents() {
-  rackConfigs.forEach(({ btnId, rackId }) => {
-    const btn = document.getElementById(btnId);
-    if (!btn) return;
-    btn.addEventListener("click", () => {
-      activeRackId = rackId;
-      renderActiveRack();
-    });
-  });
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest(
+    "#toggleEq32RackBtn, #toggleSubRackBtn, #toggleMicRackBtn"
+  );
+  if (!btn) return;
+  const cfg = rackConfigs.find((item) => item.btnId === btn.id);
+  if (!cfg) return;
+  activeRackId = cfg.rackId;
   renderActiveRack();
-}
+});
 
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", bindRackToggleEvents);
+  document.addEventListener("DOMContentLoaded", renderActiveRack);
 } else {
-  bindRackToggleEvents();
+  renderActiveRack();
 }
