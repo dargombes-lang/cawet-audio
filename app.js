@@ -2647,3 +2647,15 @@
     initApp();
   }
 })();
+const toggleMicRackBtn = document.getElementById("toggleMicRackBtn");
+const micPreampRack = document.getElementById("micPreampRack");
+
+if (toggleMicRackBtn && micPreampRack) {
+  toggleMicRackBtn.addEventListener("click", () => {
+    const isHidden = micPreampRack.style.display === "none";
+    micPreampRack.style.display = isHidden ? "" : "none";
+    toggleMicRackBtn.textContent = isHidden
+      ? "SEMBUNYIKAN MIC PREAMP"
+      : "TAMPILKAN MIC PREAMP";
+  });
+}
