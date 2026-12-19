@@ -2647,17 +2647,34 @@
     initApp();
   }
 })();
-function bindRackToggle(btnId, rackId, showLabel, hideLabel) {
-  const btn = document.getElementById(btnId);
-  const rack = document.getElementById(rackId);
-  if (!btn || !rack) return;
-  btn.addEventListener("click", () => {
-    const isHidden = rack.style.display === "none";
-    rack.style.display = isHidden ? "" : "none";
-    btn.textContent = isHidden ? hideLabel : showLabel;
+const rackConfigs = [
+  { btnId: "toggleEq32RackBtn", rackId: "eq32Rack", openLabel: "EQ 32-BAND", closedLabel: "EQ 32-BAND" },
+  { btnId: "toggleSubRackBtn", rackId: "subRack", openLabel: "TUTUP PARAMETRIX", closedLabel: "PARAMETRIX" },
+  { btnId: "toggleMicRackBtn", rackId: "micPreampRack", openLabel: "TUTUP MIC", closedLabel: "MIC" },
+];
+
+let activeRackId = "eq32Rack";
+
+function renderActiveRack() {
+  rackConfigs.forEach(({ btnId, rackId, openLabel, closedLabel }) => {
+    const btn = document.getElementById(btnId);
+    const rack = document.getElementById(rackId);
+    const isOpen = rackId === activeRackId;
+    if (rack) rack.style.display = isOpen ? "" : "none";
+    if (btn) {
+      btn.textContent = isOpen ? openLabel : closedLabel;
+      btn.classList.toggle("active-amber", isOpen);
+    }
   });
 }
 
-bindRackToggle("toggleEq32RackBtn", "eq32Rack", "EQ 32-BAND", "TUTUP EQ 32");
-bindRackToggle("toggleSubRackBtn", "subRack", "PARAMETRIX", "TUTUP PARAMETRIX");
-bindRackToggle("toggleMicRackBtn", "micPreampRack", "MIC", "TUTUP MIC");
+rackConfigs.forEach(({ btnId, rackId }) => {
+  const btn = document.getElementById(btnId);
+  if (!btn) return;
+  btn.addEventListener("click", () => {
+    activeRackId = rackId === "eq32Rack" || activeRackId === rackId ? "eq32Rack" : rackId;
+    renderActiveRack();
+  });
+});
+
+renderActiveRack();
