@@ -1384,16 +1384,23 @@
           </div>
         </div>
       </div>
-    </div>
+</div>
   </div>
+  </section>
 
   <!-- RACK TAMBAHAN: SUBWOOFER BASS BOOSTER & MASTER PARAMETRIC EQ + GATE & COMP -->
-<section id="subRack" class="rack-panel" style="display: none;">
-   <div class="rack-unit">
-    <div class="screw tl"></div>
-    <div class="screw tr"></div>
-    <div class="screw bl"></div>
-    <div class="screw br"></div>
+  <section id="subRack" class="rack-panel" style="display: none;">
+    <div class="rack-unit">
+      ...
+      <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+        <button id="subBoostBypassBtn" class="hw-btn active-amber"><span class="btn-led"></span>Sub Boost ON</button>
+        <button id="subPhaseInvBtn" class="hw-btn"><span class="btn-led"></span>Sub 180°</button>
+        <button id="masterPeqBypassBtn" class="hw-btn active-amber"><span class="btn-led"></span>Prametrix ON</button>
+        <button id="masterPeqFlatBtn" class="hw-btn">Flat Prametrix</button>
+      </div>
+    </div>
+
+    <div class="grid-sub-peq">
 
     <div class="rack-topbar-flex">
       <div class="model-title">
