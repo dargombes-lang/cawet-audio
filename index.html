@@ -1413,21 +1413,16 @@
   </div>
   </section>
 
-  <!-- RACK TAMBAHAN: SUBWOOFER BASS BOOSTER & MASTER PARAMETRIC EQ + GATE & COMP -->
+
+ <!-- RACK TAMBAHAN: SUBWOOFER BASS BOOSTER & MASTER PARAMETRIC EQ + GATE & COMP -->
   <section id="subRack" class="rack-panel" style="display: none;">
     <div class="rack-unit">
-      ...
-      <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-        <button id="subBoostBypassBtn" class="hw-btn active-amber"><span class="btn-led"></span>Sub Boost ON</button>
-        <button id="subPhaseInvBtn" class="hw-btn"><span class="btn-led"></span>Sub 180°</button>
-        <button id="masterPeqBypassBtn" class="hw-btn active-amber"><span class="btn-led"></span>Prametrix ON</button>
-        <button id="masterPeqFlatBtn" class="hw-btn">Flat Prametrix</button>
-      </div>
-    </div>
+      <div class="screw tl"></div>
+      <div class="screw tr"></div>
+      <div class="screw bl"></div>
+      <div class="screw br"></div>
 
-    <div class="grid-sub-peq">
-
-<div class="rack-topbar-flex">
+      <div class="rack-topbar-flex">
         <div class="model-title">
           <h1>MASTER PARAMETRIC EQ (PRAMETRIX)</h1>
         </div>
@@ -1440,188 +1435,193 @@
           </div>
           <button id="editSubMarqueeBtn" class="hw-btn" type="button">Edit Text</button>
         </div>
+
+        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+          <button id="subBoostBypassBtn" class="hw-btn active-amber"><span class="btn-led"></span>Sub Boost ON</button>
+          <button id="subPhaseInvBtn" class="hw-btn"><span class="btn-led"></span>Sub 180°</button>
+          <button id="masterPeqBypassBtn" class="hw-btn active-amber"><span class="btn-led"></span>Prametrix ON</button>
+          <button id="masterPeqFlatBtn" class="hw-btn">Flat Prametrix</button>
+        </div>
       </div>
 
       <div id="subMarqueeEditorRow" style="display:none; gap:6px; margin-bottom:10px;">
         <input type="text" id="subMarqueeInput" placeholder="Ketik teks berjalan..." />
         <button id="saveSubMarqueeBtn" class="hw-btn active-amber" type="button">Simpan</button>
       </div>
+
+      <div class="grid-sub-peq">
+        <div class="panel-bay">
+          <div class="bay-label">
+            <span>Subwoofer &amp; Bass Booster</span>
+            <span style="color:var(--behringer-amber); font-size:8.5px;">LPF + SUB PUNCH</span>
+          </div>
+          <div class="knob-row">
+            <div class="knob-unit">
+              <div class="knob-dial" id="subFreqKnob"><div class="knob-cap" id="subFreqCap"></div></div>
+              <div class="knob-title">SUB FREQ</div>
+              <div class="knob-val editable-val" id="subFreqVal" title="Klik untuk edit angka">65 Hz</div>
+            </div>
+            <div class="knob-unit">
+              <div class="knob-dial" id="subBoostKnob"><div class="knob-cap" id="subBoostCap"></div></div>
+              <div class="knob-title">BASS BOOST</div>
+              <div class="knob-val editable-val" id="subBoostVal" title="Klik untuk edit angka">+4.0 dB</div>
+            </div>
+            <div class="knob-unit">
+              <div class="knob-dial" id="subLpfKnob"><div class="knob-cap" id="subLpfCap"></div></div>
+              <div class="knob-title">SUB LPF</div>
+              <div class="knob-val editable-val" id="subLpfVal" title="Klik untuk edit angka">95 Hz</div>
+            </div>
+            <div class="knob-unit">
+              <div class="knob-dial" id="subPunchKnob"><div class="knob-cap" id="subPunchCap"></div></div>
+              <div class="knob-title">SUB LEVEL</div>
+              <div class="knob-val editable-val" id="subPunchVal" title="Klik untuk edit angka">+2.0 dB</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-bay">
+          <div class="bay-label">
+            <span>Master Parametric EQ (Prametrix — Pre-Master Out)</span>
+            <span style="color:var(--cyan-vfd); font-size:8.5px;">4-BAND MASTER CONTOUR</span>
+          </div>
+          <div class="mic-peq-grid">
+            <div class="mic-peq-band">
+              <span class="mic-peq-band-lbl">B1 LOW</span>
+              <div class="pot-dial preamp-amber" id="mpeq1GainKnob"><div class="pot-cap amber-line" id="mpeq1GainCap"></div></div>
+              <span class="peq-readout editable-val" id="mpeq1GainVal">+1.5 dB</span>
+              <div class="pot-mini-row">
+                <div class="pot-mini-unit">
+                  <div class="pot-dial-sm" id="mpeq1FreqKnob"><div class="pot-cap-sm" id="mpeq1FreqCap"></div></div>
+                  <span class="pot-sub-lbl">FREQ</span>
+                  <span class="pot-sub-val editable-val" id="mpeq1FreqVal">75 Hz</span>
+                </div>
+                <div class="pot-mini-unit">
+                  <div class="pot-dial-sm" id="mpeq1QKnob"><div class="pot-cap-sm" id="mpeq1QCap"></div></div>
+                  <span class="pot-sub-lbl">Q</span>
+                  <span class="pot-sub-val editable-val" id="mpeq1QVal">0.8</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="mic-peq-band">
+              <span class="mic-peq-band-lbl">B2 L-MID</span>
+              <div class="pot-dial preamp-amber" id="mpeq2GainKnob"><div class="pot-cap amber-line" id="mpeq2GainCap"></div></div>
+              <span class="peq-readout editable-val" id="mpeq2GainVal">-1.0 dB</span>
+              <div class="pot-mini-row">
+                <div class="pot-mini-unit">
+                  <div class="pot-dial-sm" id="mpeq2FreqKnob"><div class="pot-cap-sm" id="mpeq2FreqCap"></div></div>
+                  <span class="pot-sub-lbl">FREQ</span>
+                  <span class="pot-sub-val editable-val" id="mpeq2FreqVal">260 Hz</span>
+                </div>
+                <div class="pot-mini-unit">
+                  <div class="pot-dial-sm" id="mpeq2QKnob"><div class="pot-cap-sm" id="mpeq2QCap"></div></div>
+                  <span class="pot-sub-lbl">Q</span>
+                  <span class="pot-sub-val editable-val" id="mpeq2QVal">1.4</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="mic-peq-band">
+              <span class="mic-peq-band-lbl">B3 H-MID</span>
+              <div class="pot-dial preamp-amber" id="mpeq3GainKnob"><div class="pot-cap amber-line" id="mpeq3GainCap"></div></div>
+              <span class="peq-readout editable-val" id="mpeq3GainVal">+1.5 dB</span>
+              <div class="pot-mini-row">
+                <div class="pot-mini-unit">
+                  <div class="pot-dial-sm" id="mpeq3FreqKnob"><div class="pot-cap-sm" id="mpeq3FreqCap"></div></div>
+                  <span class="pot-sub-lbl">FREQ</span>
+                  <span class="pot-sub-val editable-val" id="mpeq3FreqVal">3.2k</span>
+                </div>
+                <div class="pot-mini-unit">
+                  <div class="pot-dial-sm" id="mpeq3QKnob"><div class="pot-cap-sm" id="mpeq3QCap"></div></div>
+                  <span class="pot-sub-lbl">Q</span>
+                  <span class="pot-sub-val editable-val" id="mpeq3QVal">1.2</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="mic-peq-band">
+              <span class="mic-peq-band-lbl">B4 AIR</span>
+              <div class="pot-dial preamp-amber" id="mpeq4GainKnob"><div class="pot-cap amber-line" id="mpeq4GainCap"></div></div>
+              <span class="peq-readout editable-val" id="mpeq4GainVal">+2.0 dB</span>
+              <div class="pot-mini-row">
+                <div class="pot-mini-unit">
+                  <div class="pot-dial-sm" id="mpeq4FreqKnob"><div class="pot-cap-sm" id="mpeq4FreqCap"></div></div>
+                  <span class="pot-sub-lbl">FREQ</span>
+                  <span class="pot-sub-val editable-val" id="mpeq4FreqVal">11.5k</span>
+                </div>
+                <div class="pot-mini-unit">
+                  <div class="pot-dial-sm" id="mpeq4QKnob"><div class="pot-cap-sm" id="mpeq4QCap"></div></div>
+                  <span class="pot-sub-lbl">Q</span>
+                  <span class="pot-sub-val editable-val" id="mpeq4QVal">0.9</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-dyn">
+        <div class="panel-bay">
+          <div class="bay-label">
+            <div style="display:flex; align-items:center; gap:6px;">
+              <button id="gateBypassBtn" class="hw-btn active-green" style="padding:2px 7px; font-size:8.5px;"><span class="btn-led"></span>Gate ON</button>
+              <span>Noise Gate</span>
+            </div>
+            <span id="gateStateBadge" class="dyn-status-pill">GATE CLOSED</span>
+          </div>
+          <div class="knob-row">
+            <div class="knob-unit">
+              <div class="knob-dial" id="gateThreshKnob"><div class="knob-cap" id="gateThreshCap"></div></div>
+              <div class="knob-title">THRESHOLD</div>
+              <div class="knob-val editable-val" id="gateThreshVal" title="Klik untuk edit angka">-50 dB</div>
+            </div>
+            <div class="knob-unit">
+              <div class="knob-dial" id="gateAttackKnob"><div class="knob-cap" id="gateAttackCap"></div></div>
+              <div class="knob-title">ATTACK</div>
+              <div class="knob-val editable-val" id="gateAttackVal" title="Klik untuk edit angka">5 ms</div>
+            </div>
+            <div class="knob-unit">
+              <div class="knob-dial" id="gateReleaseKnob"><div class="knob-cap" id="gateReleaseCap"></div></div>
+              <div class="knob-title">RELEASE</div>
+              <div class="knob-val editable-val" id="gateReleaseVal" title="Klik untuk edit angka">120 ms</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-bay">
+          <div class="bay-label">
+            <div style="display:flex; align-items:center; gap:6px;">
+              <button id="compBypassBtn" class="hw-btn active-amber" style="padding:2px 7px; font-size:8.5px;"><span class="btn-led"></span>Comp ON</button>
+              <span>Dynamics Compressor</span>
+            </div>
+            <span id="compGrBadge" class="dyn-status-pill">GR: 0.0 dB</span>
+          </div>
+          <div class="knob-row">
+            <div class="knob-unit">
+              <div class="knob-dial" id="compThreshKnob"><div class="knob-cap" id="compThreshCap"></div></div>
+              <div class="knob-title">THRESHOLD</div>
+              <div class="knob-val editable-val" id="compThreshVal" title="Klik untuk edit angka">-18 dB</div>
+            </div>
+            <div class="knob-unit">
+              <div class="knob-dial" id="compRatioKnob"><div class="knob-cap" id="compRatioCap"></div></div>
+              <div class="knob-title">RATIO</div>
+              <div class="knob-val editable-val" id="compRatioVal" title="Klik untuk edit angka">4.0 : 1</div>
+            </div>
+            <div class="knob-unit">
+              <div class="knob-dial" id="compAttackKnob"><div class="knob-cap" id="compAttackCap"></div></div>
+              <div class="knob-title">ATTACK</div>
+              <div class="knob-val editable-val" id="compAttackVal" title="Klik untuk edit angka">10 ms</div>
+            </div>
+            <div class="knob-unit">
+              <div class="knob-dial" id="compMakeupKnob"><div class="knob-cap" id="compMakeupCap"></div></div>
+              <div class="knob-title">MAKEUP</div>
+              <div class="knob-val editable-val" id="compMakeupVal" title="Klik untuk edit angka">0.0 dB</div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
-
-    <div class="grid-sub-peq">
-      <div class="panel-bay">
-        <div class="bay-label">
-          <span>Subwoofer &amp; Bass Booster</span>
-          <span style="color:var(--behringer-amber); font-size:8.5px;">LPF + SUB PUNCH</span>
-        </div>
-        <div class="knob-row">
-          <div class="knob-unit">
-            <div class="knob-dial" id="subFreqKnob"><div class="knob-cap" id="subFreqCap"></div></div>
-            <div class="knob-title">SUB FREQ</div>
-            <div class="knob-val editable-val" id="subFreqVal" title="Klik untuk edit angka">65 Hz</div>
-          </div>
-          <div class="knob-unit">
-            <div class="knob-dial" id="subBoostKnob"><div class="knob-cap" id="subBoostCap"></div></div>
-            <div class="knob-title">BASS BOOST</div>
-            <div class="knob-val editable-val" id="subBoostVal" title="Klik untuk edit angka">+4.0 dB</div>
-          </div>
-          <div class="knob-unit">
-            <div class="knob-dial" id="subLpfKnob"><div class="knob-cap" id="subLpfCap"></div></div>
-            <div class="knob-title">SUB LPF</div>
-            <div class="knob-val editable-val" id="subLpfVal" title="Klik untuk edit angka">95 Hz</div>
-          </div>
-          <div class="knob-unit">
-            <div class="knob-dial" id="subPunchKnob"><div class="knob-cap" id="subPunchCap"></div></div>
-            <div class="knob-title">SUB LEVEL</div>
-            <div class="knob-val editable-val" id="subPunchVal" title="Klik untuk edit angka">+2.0 dB</div>
-          </div>
-        </div>
-      </div>
-
-      <div class="panel-bay">
-        <div class="bay-label">
-          <span>Master Parametric EQ (Prametrix — Pre-Master Out)</span>
-          <span style="color:var(--cyan-vfd); font-size:8.5px;">4-BAND MASTER CONTOUR</span>
-        </div>
-        <div class="mic-peq-grid">
-          <div class="mic-peq-band">
-            <span class="mic-peq-band-lbl">B1 LOW</span>
-            <div class="pot-dial preamp-amber" id="mpeq1GainKnob"><div class="pot-cap amber-line" id="mpeq1GainCap"></div></div>
-            <span class="peq-readout editable-val" id="mpeq1GainVal">+1.5 dB</span>
-            <div class="pot-mini-row">
-              <div class="pot-mini-unit">
-                <div class="pot-dial-sm" id="mpeq1FreqKnob"><div class="pot-cap-sm" id="mpeq1FreqCap"></div></div>
-                <span class="pot-sub-lbl">FREQ</span>
-                <span class="pot-sub-val editable-val" id="mpeq1FreqVal">75 Hz</span>
-              </div>
-              <div class="pot-mini-unit">
-                <div class="pot-dial-sm" id="mpeq1QKnob"><div class="pot-cap-sm" id="mpeq1QCap"></div></div>
-                <span class="pot-sub-lbl">Q</span>
-                <span class="pot-sub-val editable-val" id="mpeq1QVal">0.8</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="mic-peq-band">
-            <span class="mic-peq-band-lbl">B2 L-MID</span>
-            <div class="pot-dial preamp-amber" id="mpeq2GainKnob"><div class="pot-cap amber-line" id="mpeq2GainCap"></div></div>
-            <span class="peq-readout editable-val" id="mpeq2GainVal">-1.0 dB</span>
-            <div class="pot-mini-row">
-              <div class="pot-mini-unit">
-                <div class="pot-dial-sm" id="mpeq2FreqKnob"><div class="pot-cap-sm" id="mpeq2FreqCap"></div></div>
-                <span class="pot-sub-lbl">FREQ</span>
-                <span class="pot-sub-val editable-val" id="mpeq2FreqVal">260 Hz</span>
-              </div>
-              <div class="pot-mini-unit">
-                <div class="pot-dial-sm" id="mpeq2QKnob"><div class="pot-cap-sm" id="mpeq2QCap"></div></div>
-                <span class="pot-sub-lbl">Q</span>
-                <span class="pot-sub-val editable-val" id="mpeq2QVal">1.4</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="mic-peq-band">
-            <span class="mic-peq-band-lbl">B3 H-MID</span>
-            <div class="pot-dial preamp-amber" id="mpeq3GainKnob"><div class="pot-cap amber-line" id="mpeq3GainCap"></div></div>
-            <span class="peq-readout editable-val" id="mpeq3GainVal">+1.5 dB</span>
-            <div class="pot-mini-row">
-              <div class="pot-mini-unit">
-                <div class="pot-dial-sm" id="mpeq3FreqKnob"><div class="pot-cap-sm" id="mpeq3FreqCap"></div></div>
-                <span class="pot-sub-lbl">FREQ</span>
-                <span class="pot-sub-val editable-val" id="mpeq3FreqVal">3.2k</span>
-              </div>
-              <div class="pot-mini-unit">
-                <div class="pot-dial-sm" id="mpeq3QKnob"><div class="pot-cap-sm" id="mpeq3QCap"></div></div>
-                <span class="pot-sub-lbl">Q</span>
-                <span class="pot-sub-val editable-val" id="mpeq3QVal">1.2</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="mic-peq-band">
-            <span class="mic-peq-band-lbl">B4 AIR</span>
-            <div class="pot-dial preamp-amber" id="mpeq4GainKnob"><div class="pot-cap amber-line" id="mpeq4GainCap"></div></div>
-            <span class="peq-readout editable-val" id="mpeq4GainVal">+2.0 dB</span>
-            <div class="pot-mini-row">
-              <div class="pot-mini-unit">
-                <div class="pot-dial-sm" id="mpeq4FreqKnob"><div class="pot-cap-sm" id="mpeq4FreqCap"></div></div>
-                <span class="pot-sub-lbl">FREQ</span>
-                <span class="pot-sub-val editable-val" id="mpeq4FreqVal">11.5k</span>
-              </div>
-              <div class="pot-mini-unit">
-                <div class="pot-dial-sm" id="mpeq4QKnob"><div class="pot-cap-sm" id="mpeq4QCap"></div></div>
-                <span class="pot-sub-lbl">Q</span>
-                <span class="pot-sub-val editable-val" id="mpeq4QVal">0.9</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="grid-dyn">
-      <div class="panel-bay">
-        <div class="bay-label">
-          <div style="display:flex; align-items:center; gap:6px;">
-            <button id="gateBypassBtn" class="hw-btn active-green" style="padding:2px 7px; font-size:8.5px;"><span class="btn-led"></span>Gate ON</button>
-            <span>Noise Gate</span>
-          </div>
-          <span id="gateStateBadge" class="dyn-status-pill">GATE CLOSED</span>
-        </div>
-        <div class="knob-row">
-          <div class="knob-unit">
-            <div class="knob-dial" id="gateThreshKnob"><div class="knob-cap" id="gateThreshCap"></div></div>
-            <div class="knob-title">THRESHOLD</div>
-            <div class="knob-val editable-val" id="gateThreshVal" title="Klik untuk edit angka">-50 dB</div>
-          </div>
-          <div class="knob-unit">
-            <div class="knob-dial" id="gateAttackKnob"><div class="knob-cap" id="gateAttackCap"></div></div>
-            <div class="knob-title">ATTACK</div>
-            <div class="knob-val editable-val" id="gateAttackVal" title="Klik untuk edit angka">5 ms</div>
-          </div>
-          <div class="knob-unit">
-            <div class="knob-dial" id="gateReleaseKnob"><div class="knob-cap" id="gateReleaseCap"></div></div>
-            <div class="knob-title">RELEASE</div>
-            <div class="knob-val editable-val" id="gateReleaseVal" title="Klik untuk edit angka">120 ms</div>
-          </div>
-        </div>
-      </div>
-
-      <div class="panel-bay">
-        <div class="bay-label">
-          <div style="display:flex; align-items:center; gap:6px;">
-            <button id="compBypassBtn" class="hw-btn active-amber" style="padding:2px 7px; font-size:8.5px;"><span class="btn-led"></span>Comp ON</button>
-            <span>Dynamics Compressor</span>
-          </div>
-          <span id="compGrBadge" class="dyn-status-pill">GR: 0.0 dB</span>
-        </div>
-        <div class="knob-row">
-          <div class="knob-unit">
-            <div class="knob-dial" id="compThreshKnob"><div class="knob-cap" id="compThreshCap"></div></div>
-            <div class="knob-title">THRESHOLD</div>
-            <div class="knob-val editable-val" id="compThreshVal" title="Klik untuk edit angka">-18 dB</div>
-          </div>
-          <div class="knob-unit">
-            <div class="knob-dial" id="compRatioKnob"><div class="knob-cap" id="compRatioCap"></div></div>
-            <div class="knob-title">RATIO</div>
-            <div class="knob-val editable-val" id="compRatioVal" title="Klik untuk edit angka">4.0 : 1</div>
-          </div>
-          <div class="knob-unit">
-            <div class="knob-dial" id="compAttackKnob"><div class="knob-cap" id="compAttackCap"></div></div>
-            <div class="knob-title">ATTACK</div>
-            <div class="knob-val editable-val" id="compAttackVal" title="Klik untuk edit angka">10 ms</div>
-          </div>
-          <div class="knob-unit">
-            <div class="knob-dial" id="compMakeupKnob"><div class="knob-cap" id="compMakeupCap"></div></div>
-            <div class="knob-title">MAKEUP</div>
-            <div class="knob-val editable-val" id="compMakeupVal" title="Klik untuk edit angka">0.0 dB</div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
+  </section> 
   <!-- RACK PALING BAWAH: DUAL MONO MIC PREAMP 1 & 2 -->
  <section id="micPreampRack" class="rack-panel" style="display: none;">
    <div class="rack-unit">
