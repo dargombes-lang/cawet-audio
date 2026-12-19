@@ -1547,6 +1547,8 @@
       }
     }
 
+    tickMicFxGate(1);
+    tickMicFxGate(2);
     drawEqAndRta();
     updateLogoRhythmLeds(lastOutDb);
     requestAnimationFrame(processMeterAndGate);
@@ -1749,14 +1751,12 @@
             if (idx === 0) ctx.moveTo(x, y);
             else ctx.lineTo(x, y);
           });
-         ctx.strokeStyle = "rgba(245, 158, 11, 0.85)";
+          ctx.strokeStyle = "rgba(245, 158, 11, 0.85)";
           ctx.lineWidth = 1.4;
           ctx.stroke();
         }
       }
     }
-
-
   }
 
   function syncAllUI() {
@@ -1908,16 +1908,126 @@
       hpfFreq: 80, lowGain: 0, lowFreq: 120, lowQ: 1.2, midGain: 0, midFreq: 1200,
       midQ: 1.8, highGain: 0, highFreq: 6500, highQ: 1.0, stream: null, source: null,
       splitter: null, preampGain: null, hpfNode: null, lowNode: null, midNode: null,
-      highNode: null, monoMerger: null,
+      highNode: null, fxOut: null, monoMerger: null,
     },
     2: {
       active: false, pad: false, phantom: false, peqEnabled: true, gainDb: 0,
       hpfFreq: 80, lowGain: 0, lowFreq: 120, lowQ: 1.2, midGain: 0, midFreq: 1200,
       midQ: 1.8, highGain: 0, highFreq: 6500, highQ: 1.0, stream: null, source: null,
       splitter: null, preampGain: null, hpfNode: null, lowNode: null, midNode: null,
-      highNode: null, monoMerger: null,
+      highNode: null, fxOut: null, monoMerger: null,
     },
   };
+
+  const micFxState = {
+    1: { fxOn: true, gateOn: true, gateThresh: -55, compOn: true, compRatio: 3.0, revOn: false, revMix: 0.15, env: 1 },
+    2: { fxOn: true, gateOn: true, gateThresh: -55, compOn: true, compRatio: 3.0, revOn: false, revMix: 0.15, env: 1 },
+  };
+
+  const micFxNodes = {
+    1: { gate: null, comp: null, rev: null, dry: null, wet: null, analyser: null, buf: null, out: null },
+    2: { gate: null, comp: null, rev: null, dry: null, wet: null, analyser: null, buf: null, out: null },
+  };
+
+  function makeMicImpulse(ctx, sec = 1.5, decay = 2.4) {
+    const len = Math.max(1, Math.floor(ctx.sampleRate * sec));
+    const ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = ir.getChannelData(ch);
+      for (let i = 0; i < len; i++) {
+        d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+      }
+    }
+    return ir;
+  }
+
+  function syncMicFxUI(ch) {
+    const s = micFxState[ch];
+    const fxBtn = el(`mic${ch}FxBypassBtn`);
+    const gBtn = el(`mic${ch}GateOnBtn`);
+    const cBtn = el(`mic${ch}CompOnBtn`);
+    const rBtn = el(`mic${ch}RevOnBtn`);
+    if (fxBtn) {
+      fxBtn.classList.toggle("active-green", s.fxOn);
+      fxBtn.innerHTML = `<span class="btn-led"></span>${s.fxOn ? "FX ON" : "FX BYP"}`;
+    }
+    if (gBtn) {
+      gBtn.classList.toggle("active-green", s.gateOn);
+      gBtn.textContent = s.gateOn ? "ON" : "OFF";
+    }
+    if (cBtn) {
+      cBtn.classList.toggle("active-amber", s.compOn);
+      cBtn.textContent = s.compOn ? "ON" : "OFF";
+    }
+    if (rBtn) {
+      rBtn.classList.toggle("active-amber", s.revOn);
+      rBtn.textContent = s.revOn ? "ON" : "OFF";
+    }
+    if (el(`mic${ch}GateVal`)) el(`mic${ch}GateVal`).textContent = `${Math.round(s.gateThresh)} dB`;
+    if (el(`mic${ch}CompVal`)) el(`mic${ch}CompVal`).textContent = `${s.compRatio.toFixed(1)}:1`;
+    if (el(`mic${ch}RevVal`)) el(`mic${ch}RevVal`).textContent = `${Math.round(s.revMix * 100)}%`;
+    updateKnobAngle(`mic${ch}GateCap`, s.gateThresh, -80, -20);
+    updateKnobAngle(`mic${ch}CompCap`, s.compRatio, 1, 12);
+    updateKnobAngle(`mic${ch}RevCap`, s.revMix, 0, 0.75);
+  }
+
+  function applyMicFxDSP(ch) {
+    const s = micFxState[ch];
+    const n = micFxNodes[ch];
+    if (!audioCtx || !n.comp || !n.dry || !n.wet) return;
+    const now = audioCtx.currentTime;
+    n.comp.ratio.setTargetAtTime(s.fxOn && s.compOn ? s.compRatio : 1, now, 0.02);
+    n.dry.gain.setTargetAtTime(1, now, 0.02);
+    n.wet.gain.setTargetAtTime(s.fxOn && s.revOn ? s.revMix : 0, now, 0.02);
+  }
+
+  function wireMicFxChain(ch, srcNode, outNode) {
+    const n = micFxNodes[ch];
+    if (!n.gate) {
+      n.gate = audioCtx.createGain();
+      n.comp = audioCtx.createDynamicsCompressor();
+      n.rev = audioCtx.createConvolver();
+      n.rev.buffer = makeMicImpulse(audioCtx);
+      n.dry = audioCtx.createGain();
+      n.wet = audioCtx.createGain();
+      n.analyser = audioCtx.createAnalyser();
+      n.analyser.fftSize = 512;
+      n.buf = new Float32Array(n.analyser.fftSize);
+      n.comp.threshold.value = -24;
+      n.comp.knee.value = 18;
+      n.comp.attack.value = 0.008;
+      n.comp.release.value = 0.18;
+    }
+    [srcNode, n.gate, n.comp, n.dry, n.rev, n.wet].forEach((x) => {
+      try { x.disconnect(); } catch (_) {}
+    });
+    srcNode.connect(n.analyser);
+    srcNode.connect(n.gate);
+    n.gate.connect(n.comp);
+    n.comp.connect(n.dry);
+    n.dry.connect(outNode);
+    n.comp.connect(n.rev);
+    n.rev.connect(n.wet);
+    n.wet.connect(outNode);
+    applyMicFxDSP(ch);
+  }
+
+  function tickMicFxGate(ch) {
+    const s = micFxState[ch];
+    const n = micFxNodes[ch];
+    if (!audioCtx || !n.gate || !n.analyser) return;
+    if (!s.fxOn || !s.gateOn) {
+      n.gate.gain.setTargetAtTime(1, audioCtx.currentTime, 0.015);
+      return;
+    }
+    n.analyser.getFloatTimeDomainData(n.buf);
+    let sum = 0;
+    for (let i = 0; i < n.buf.length; i++) sum += n.buf[i] * n.buf[i];
+    const db = linearToDb(Math.sqrt(sum / n.buf.length));
+    const target = db >= s.gateThresh ? 1 : 0.02;
+    s.env += (target - s.env) * (target > s.env ? 0.45 : 0.08);
+    n.gate.gain.setTargetAtTime(s.env, audioCtx.currentTime, 0.01);
+  }
 
   function sendMicToHost(ch) {
     const st = micState[ch];
@@ -2127,8 +2237,12 @@
       st.hpfNode.connect(st.lowNode);
       st.lowNode.connect(st.midNode);
       st.midNode.connect(st.highNode);
-      st.highNode.connect(st.monoMerger, 0, 0);
-      st.highNode.connect(st.monoMerger, 0, 1);
+
+      st.fxOut = micFxNodes[ch].out || audioCtx.createGain();
+      micFxNodes[ch].out = st.fxOut;
+      wireMicFxChain(ch, st.highNode, st.fxOut);
+      st.fxOut.connect(st.monoMerger, 0, 0);
+      st.fxOut.connect(st.monoMerger, 0, 1);
 
       st.monoMerger.connect(micSumNode);
 
@@ -2637,6 +2751,43 @@
     drawEqAndRta();
     refreshAudioDevices(false);
     populateMicDevices();
+
+    [1, 2].forEach((ch) => {
+      const s = micFxState[ch];
+      if (el(`mic${ch}FxBypassBtn`)) {
+        el(`mic${ch}FxBypassBtn`).onclick = () => {
+          s.fxOn = !s.fxOn;
+          syncMicFxUI(ch);
+          applyMicFxDSP(ch);
+        };
+      }
+      if (el(`mic${ch}GateOnBtn`)) {
+        el(`mic${ch}GateOnBtn`).onclick = () => {
+          s.gateOn = !s.gateOn;
+          syncMicFxUI(ch);
+          applyMicFxDSP(ch);
+        };
+      }
+      if (el(`mic${ch}CompOnBtn`)) {
+        el(`mic${ch}CompOnBtn`).onclick = () => {
+          s.compOn = !s.compOn;
+          syncMicFxUI(ch);
+          applyMicFxDSP(ch);
+        };
+      }
+      if (el(`mic${ch}RevOnBtn`)) {
+        el(`mic${ch}RevOnBtn`).onclick = () => {
+          s.revOn = !s.revOn;
+          syncMicFxUI(ch);
+          applyMicFxDSP(ch);
+        };
+      }
+      bindRotaryKnob(`mic${ch}GateKnob`, () => s.gateThresh, (v) => { s.gateThresh = v; syncMicFxUI(ch); }, -80, -20, 1, -55);
+      bindRotaryKnob(`mic${ch}CompKnob`, () => s.compRatio, (v) => { s.compRatio = v; syncMicFxUI(ch); applyMicFxDSP(ch); }, 1, 12, 0.2, 3.0);
+      bindRotaryKnob(`mic${ch}RevKnob`, () => s.revMix, (v) => { s.revMix = v; syncMicFxUI(ch); applyMicFxDSP(ch); }, 0, 0.75, 0.02, 0.15);
+      syncMicFxUI(ch);
+    });
+
     bindHostTelemetry();
     requestAnimationFrame(processMeterAndGate);
   }
@@ -2647,6 +2798,7 @@
     initApp();
   }
 })();
+
 const rackConfigs = [
   { btnId: "toggleEq32RackBtn", rackId: "eq32Rack", label: "EQ 32-BAND" },
   { btnId: "toggleSubRackBtn", rackId: "subRack", label: "PARAMETRIX" },
