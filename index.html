@@ -1402,16 +1402,25 @@
 
     <div class="grid-sub-peq">
 
-    <div class="rack-topbar-flex">
- <div class="model-title">
-        <h1>MASTER PARAMETRIC EQ (PRAMETRIX)</h1>
+<div class="rack-topbar-flex">
+        <div class="model-title">
+          <h1>MASTER PARAMETRIC EQ (PRAMETRIX)</h1>
+        </div>
+
+        <div class="marquee-editor-wrap" style="display:flex; align-items:center; gap:8px; flex:1; min-width:260px;">
+          <div id="subMarqueeBox" style="flex:1; overflow:hidden; white-space:nowrap; background:#090b0e; border:1px solid #2b303a; border-radius:4px; padding:6px 10px;">
+            <span id="subMarqueeText" class="marquee-track" style="display:inline-block; color:var(--behringer-amber); font-size:11px; font-weight:800; letter-spacing:0.8px;">
+              BINTORO AUDIO &bull; CAWET PRO &bull; MASTER PARAMETRIC EQ (PRAMETRIX)
+            </span>
+          </div>
+          <button id="editSubMarqueeBtn" class="hw-btn" type="button">Edit Text</button>
+        </div>
       </div>
-      <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-        <button id="subBoostBypassBtn" class="hw-btn active-amber"><span class="btn-led"></span>Sub Boost ON</button>
-        <button id="subPhaseInvBtn" class="hw-btn"><span class="btn-led"></span>Sub 180°</button>
-        <button id="masterPeqBypassBtn" class="hw-btn active-amber"><span class="btn-led"></span>Prametrix ON</button>
-        <button id="masterPeqFlatBtn" class="hw-btn">Flat Prametrix</button>
-</div>
+
+      <div id="subMarqueeEditorRow" style="display:none; gap:6px; margin-bottom:10px;">
+        <input type="text" id="subMarqueeInput" placeholder="Ketik teks berjalan..." />
+        <button id="saveSubMarqueeBtn" class="hw-btn active-amber" type="button">Simpan</button>
+      </div>
       </div>
     </div>
 
