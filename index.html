@@ -384,7 +384,20 @@
       background: rgba(212, 175, 55, 0.25);
       color: #fff;
     }
+@keyframes bintoroMarquee {
+      0% { transform: translateX(100%); }
+      100% { transform: translateX(-100%); }
+    }
 
+    .marquee-track {
+      padding-left: 100%;
+      animation: bintoroMarquee 16s linear infinite;
+    }
+
+    .marquee-track.paused {
+      animation-play-state: paused;
+      padding-left: 0;
+    }
     .grid-mic-preamp {
       display: grid;
       grid-template-columns: 1fr 1fr;
