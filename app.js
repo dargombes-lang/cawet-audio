@@ -1749,7 +1749,7 @@
             if (idx === 0) ctx.moveTo(x, y);
             else ctx.lineTo(x, y);
           });
-          ctx.strokeStyle = "rgba(24, 230, 90, 0.85)";
+         ctx.strokeStyle = "rgba(245, 158, 11, 0.85)";
           ctx.lineWidth = 1.4;
           ctx.stroke();
         }
