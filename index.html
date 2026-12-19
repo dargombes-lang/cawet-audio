@@ -1276,7 +1276,11 @@
             <input type="text" id="customPresetName" placeholder="Simpan preset baru..." />
             <button id="savePresetBtn" class="hw-btn active-amber" style="white-space: nowrap;">Store</button>
           </div>
-        </div>
+        </div><div id="rackToggleBar" style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+  <button id="toggleEq32RackBtn" class="hw-btn" type="button">EQ 32-BAND</button>
+  <button id="toggleSubRackBtn" class="hw-btn" type="button">PARAMETRIX</button>
+  <button id="toggleMicRackBtn" class="hw-btn" type="button">MIC</button>
+</div>
       </div>
     </div>
 
@@ -1399,10 +1403,7 @@
         <button id="subPhaseInvBtn" class="hw-btn"><span class="btn-led"></span>Sub 180°</button>
         <button id="masterPeqBypassBtn" class="hw-btn active-amber"><span class="btn-led"></span>Prametrix ON</button>
         <button id="masterPeqFlatBtn" class="hw-btn">Flat Prametrix</button>
-<div id="rackToggleBar" style="display:flex; gap:6px; flex-wrap:wrap;">
-  <button id="toggleEq32RackBtn" class="hw-btn" type="button">EQ 32-BAND</button>
-  <button id="toggleSubRackBtn" class="hw-btn" type="button">PARAMETRIX</button>
-  <button id="toggleMicRackBtn" class="hw-btn" type="button">MIC</button>
+
 </div>
       </div>
     </div>
