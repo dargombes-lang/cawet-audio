@@ -2660,14 +2660,16 @@ function renderActiveRack() {
     const btn = document.getElementById(btnId);
     const rack = document.getElementById(rackId);
     const isOpen = rackId === activeRackId;
-   if (rack) {
-  rack.style.display = isOpen ? "block" : "none";
-}
+    if (rack) {
+      rack.style.display = isOpen ? "block" : "none";
+    }
     if (btn) {
       btn.textContent = label;
       btn.classList.toggle("active-amber", isOpen);
     }
   });
+}
+
 document.addEventListener("click", (e) => {
   const btn = e.target.closest(
     "#toggleEq32RackBtn, #toggleSubRackBtn, #toggleMicRackBtn"
