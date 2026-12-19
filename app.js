@@ -2660,21 +2660,28 @@ function renderActiveRack() {
     const btn = document.getElementById(btnId);
     const rack = document.getElementById(rackId);
     const isOpen = rackId === activeRackId;
-    if (rack) rack.style.display = isOpen ? "" : "none";
+   if (rack) {
+  rack.style.display = isOpen ? "block" : "none";
+}
     if (btn) {
       btn.textContent = label;
       btn.classList.toggle("active-amber", isOpen);
     }
   });
+function bindRackToggleEvents() {
+  rackConfigs.forEach(({ btnId, rackId }) => {
+    const btn = document.getElementById(btnId);
+    if (!btn) return;
+    btn.addEventListener("click", () => {
+      activeRackId = rackId;
+      renderActiveRack();
+    });
+  });
+  renderActiveRack();
 }
 
-rackConfigs.forEach(({ btnId, rackId }) => {
-  const btn = document.getElementById(btnId);
-  if (!btn) return;
-  btn.addEventListener("click", () => {
-    activeRackId = rackId;
-    renderActiveRack();
-  });
-});
-
-renderActiveRack();
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", bindRackToggleEvents);
+} else {
+  bindRackToggleEvents();
+}
