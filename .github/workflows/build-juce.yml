@@ -40,7 +40,6 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-
           $artefactsDir = "build/GOMBESMixPRO_artefacts/Release"
           if (Test-Path "$artefactsDir/Standalone") {
             Copy-Item -Path "$artefactsDir/Standalone/*.exe" -Destination dist -Force -ErrorAction SilentlyContinue
@@ -48,12 +47,8 @@ jobs:
           if (Test-Path "$artefactsDir/VST3") {
             Copy-Item -Path "$artefactsDir/VST3/*" -Destination dist -Recurse -Force -ErrorAction SilentlyContinue
           }
-
-          Get-ChildItem -Path build -Recurse -Filter "*.exe" |
-            Where-Object { $_.FullName -notmatch "CMake|CompilerId" } |
-            Copy-Item -Destination dist -Force -ErrorAction SilentlyContinue
-
-          foreach ($asset in @("index.html", "app.js", "logo bintoro.jpg")) {
+          Get-ChildItem -Path build -Recurse -Filter "*.exe" | Where-Object { $_.FullName -notmatch "CMake|CompilerId" } | Copy-Item -Destination dist -Force -ErrorAction SilentlyContinue
+          foreach ($asset in @("index.html", "app.js", "logo bintoro.jpg", "logo.png")) {
             if (Test-Path $asset) {
               Copy-Item -Path $asset -Destination dist -Force
             }
