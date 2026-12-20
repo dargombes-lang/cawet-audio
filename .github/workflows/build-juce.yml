@@ -29,14 +29,25 @@ jobs:
       - name: Install WebView2 SDK
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path "$PWD/webview2" | Out-Null
+          $wvDir = "$PWD/webview2"
+          New-Item -ItemType Directory -Force -Path $wvDir | Out-Null
           Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2" -OutFile "$PWD/webview2.zip"
-          Expand-Archive -Path "$PWD/webview2.zip" -DestinationPath "$PWD/webview2" -Force
+          Expand-Archive -Path "$PWD/webview2.zip" -DestinationPath $wvDir -Force
+          $inc = Join-Path $wvDir "build/native/include"
+          if (-not (Test-Path (Join-Path $inc "WebView2.h"))) {
+            $found = Get-ChildItem -Path $wvDir -Recurse -Filter "WebView2.h" | Select-Object -First 1
+            if ($found) { $inc = $found.DirectoryName }
+          }
+          Write-Host "WEBVIEW2_INCLUDE=$inc"
+          "WEBVIEW2_INCLUDE=$inc" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Configure CMake (x64 + ASIO + WebView2)
         shell: pwsh
         run: |
-          cmake -B build -G "Visual Studio 17 2022" -A x64 -DJUCE_DIR="$PWD/JUCE" -DJUCE_WEBVIEW2_PACKAGE_LOCATION="$PWD/webview2"
+          cmake -B build -G "Visual Studio 17 2022" -A x64 `
+            -DJUCE_DIR="$PWD/JUCE" `
+            -DJUCE_WEBVIEW2_PACKAGE_LOCATION="$PWD/webview2" `
+            -DCMAKE_CXX_FLAGS="/I\"$env:WEBVIEW2_INCLUDE\""
 
       - name: Build VST3 and Standalone EXE
         shell: pwsh
