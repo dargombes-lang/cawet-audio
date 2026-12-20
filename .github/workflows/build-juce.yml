@@ -25,12 +25,14 @@ jobs:
 
       - name: Setup MSVC & CMake
         uses: microsoft/setup-msbuild@v2
+
       - name: Install WebView2 SDK
-     shell: pwsh
-     run: |
-       New-Item -ItemType Directory -Force -Path "$PWD/webview2" | Out-Null
-       Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2" -OutFile "$PWD/webview2.zip"
-       Expand-Archive -Path "$PWD/webview2.zip" -DestinationPath "$PWD/webview2" -Force
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "$PWD/webview2" | Out-Null
+          Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2" -OutFile "$PWD/webview2.zip"
+          Expand-Archive -Path "$PWD/webview2.zip" -DestinationPath "$PWD/webview2" -Force
+
       - name: Configure CMake (x64 + ASIO + WebView2)
         shell: pwsh
         run: |
