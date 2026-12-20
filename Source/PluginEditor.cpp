@@ -3,213 +3,124 @@
 
 namespace
 {
-    juce::String guessMimeType(const juce::String& path)
+#if CAWET_HAS_EMBEDDED_WEB
+    const char* findEmbeddedAsset(const juce::String& path, int& outSize)
+    {
+        auto clean = path.trimCharactersAtStart("/").toLowerCase();
+        if (clean.isEmpty() || clean == "index.html")
+            return CawetWebAssets::getNamedResource("index_html", outSize);
+        if (clean == "app.js")
+            return CawetWebAssets::getNamedResource("app_js", outSize);
+        if (clean == "logo bintoro.jpg" || clean == "logo%20bintoro.jpg")
+            return CawetWebAssets::getNamedResource("logo bintoro_jpg", outSize);
+        return nullptr;
+    }
+
+    juce::String mimeTypeForPath(const juce::String& path)
     {
         auto lower = path.toLowerCase();
-        if (lower.endsWith(".html") || lower.endsWith(".htm")) return "text/html; charset=utf-8";
-        if (lower.endsWith(".js"))                           return "application/javascript; charset=utf-8";
-        if (lower.endsWith(".css"))                          return "text/css; charset=utf-8";
+        if (lower.endsWith(".html") || lower.isEmpty()) return "text/html; charset=utf-8";
+        if (lower.endsWith(".js")) return "application/javascript; charset=utf-8";
+        if (lower.endsWith(".css")) return "text/css; charset=utf-8";
         if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
-        if (lower.endsWith(".png"))                          return "image/png";
-        if (lower.endsWith(".svg"))                          return "image/svg+xml";
-        if (lower.endsWith(".json"))                         return "application/json; charset=utf-8";
+        if (lower.endsWith(".png")) return "image/png";
         return "application/octet-stream";
     }
-
-    juce::File findExternalWebRoot()
-    {
-       auto exeDir = juce::File::getSpecialLocation(juce::File::currentExecutableFile).getParentDirectory();
-        juce::Array<juce::File> candidates = {
-            exeDir,
-            exeDir.getParentDirectory(),
-            exeDir.getParentDirectory().getParentDirectory(),
-            juce::File::getCurrentWorkingDirectory()
-        };
-
-        for (const auto& dir : candidates)
-        {
-            if (dir.getChildFile("index.html").existsAsFile())
-                return dir;
-        }
-        return {};
-    }
+#endif
 }
 
-GOMBESMixAudioProcessorEditor::GOMBESMixAudioProcessorEditor(GOMBESMixAudioProcessor& p)
+GOMBESMixPROAudioProcessorEditor::GOMBESMixPROAudioProcessorEditor(GOMBESMixPROAudioProcessor& p)
     : AudioProcessorEditor(&p), audioProcessor(p)
 {
-    externalWebRoot = findExternalWebRoot();
+    setSize(1100, 700);
     setResizable(true, true);
-    setResizeLimits(960, 600, 3840, 2160);
-    setSize(1360, 820);
 
-    setupWebBrowser();
-    startTimerHz(30);
-}
-
-GOMBESMixAudioProcessorEditor::~GOMBESMixAudioProcessorEditor()
-{
-    stopTimer();
-    webView.reset();
-}
-
-void GOMBESMixAudioProcessorEditor::setupWebBrowser()
-{
-    auto options = juce::WebBrowserComponent::Options{}
+#if JUCE_WEB_BROWSER
+    auto options = juce::WebBrowserComponent::Options {}
         .withBackend(juce::WebBrowserComponent::Options::Backend::webview2)
         .withWinWebView2Options(
-            juce::WebBrowserComponent::Options::WinWebView2{}
-                .withBackgroundColour(juce::Colours::black)
+            juce::WebBrowserComponent::Options::WinWebView2 {}
                 .withUserDataFolder(
                     juce::File::getSpecialLocation(juce::File::tempDirectory)
                         .getChildFile("GOMBESMixPRO_WebView2")))
-        .withNativeIntegrationEnabled()
-        .withResourceProvider([this](const juce::String& url) {
-            return handleResourceRequest(url);
-        })
-        .withEventListener("cawetBridge", [this](const juce::var& var) {
-            handleWebMessage(var);
+        .withResourceProvider([](const juce::String& url)
+            -> std::optional<juce::WebBrowserComponent::Resource>
+        {
+#if CAWET_HAS_EMBEDDED_WEB
+            auto cleanUrl = url.fromFirstOccurrenceOf("://", false, false);
+            cleanUrl = cleanUrl.fromFirstOccurrenceOf("/", false, false);
+            auto qIdx = cleanUrl.indexOfChar('?');
+            if (qIdx >= 0)
+                cleanUrl = cleanUrl.substring(0, qIdx);
+
+            int size = 0;
+            const char* data = findEmbeddedAsset(cleanUrl, size);
+            if (data != nullptr && size > 0)
+            {
+                std::vector<std::byte> bytes(static_cast<size_t>(size));
+                std::memcpy(bytes.data(), data, static_cast<size_t>(size));
+                return juce::WebBrowserComponent::Resource {
+                    std::move(bytes),
+                    mimeTypeForPath(cleanUrl)
+                };
+            }
+#endif
+            return std::nullopt;
         });
 
     webView = std::make_unique<juce::WebBrowserComponent>(options);
     addAndMakeVisible(*webView);
-    resized();
-
-    webView->goToURL(juce::WebBrowserComponent::getResourceProviderRoot());
-}
-
-std::optional<juce::WebBrowserComponent::Resource>
-GOMBESMixAudioProcessorEditor::handleResourceRequest(const juce::String& url)
-{
-    auto cleanPath = url.fromFirstOccurrenceOf("://", false, false);
-    cleanPath = cleanPath.fromFirstOccurrenceOf("/", false, false);
-    cleanPath = cleanPath.upToFirstOccurrenceOf("?", false, false);
-    cleanPath = juce::URL::removeEscapeChars(cleanPath).trimCharactersAtStart("/");
-
-    if (cleanPath.isEmpty())
-        cleanPath = "index.html";
-
-    // 1. Cek file lokal di folder sejajar .exe (memudahkan hot-reload)
-    if (externalWebRoot.exists())
-    {
-        auto file = externalWebRoot.getChildFile(cleanPath);
-        if (file.existsAsFile())
-        {
-            juce::MemoryBlock mb;
-            if (file.loadFileAsData(mb))
-            {
-                std::vector<std::byte> data(mb.getSize());
-                std::memcpy(data.data(), mb.getData(), mb.getSize());
-                return juce::WebBrowserComponent::Resource{
-                    std::move(data), guessMimeType(cleanPath)
-                };
-            }
-        }
-    }
-
-#if CAWET_HAS_EMBEDDED_WEB
-    // 2. Fallback ke BinaryData (CawetWebAssets)
-    juce::String resourceName;
-    if (cleanPath == "index.html")             resourceName = "index_html";
-    else if (cleanPath == "app.js")            resourceName = "app_js";
-    else if (cleanPath == "logo bintoro.jpg")  resourceName = "logo_bintoro_jpg";
-
-    if (resourceName.isNotEmpty())
-    {
-        int size = 0;
-        const char* raw = CawetWebAssets::getNamedResource(resourceName.toRawUTF8(), size);
-        if (raw != nullptr && size > 0)
-        {
-            std::vector<std::byte> data(static_cast<size_t>(size));
-            std::memcpy(data.data(), raw, static_cast<size_t>(size));
-            return juce::WebBrowserComponent::Resource{
-                std::move(data), guessMimeType(cleanPath)
-            };
-        }
-    }
 #endif
 
-    return std::nullopt;
+    startTimerHz(30);
 }
 
-void GOMBESMixAudioProcessorEditor::handleWebMessage(const juce::var& payload)
+GOMBESMixPROAudioProcessorEditor::~GOMBESMixPROAudioProcessorEditor()
 {
-    auto* obj = payload.getDynamicObject();
-    if (obj == nullptr)
-        return;
-
-    const auto type = obj->getProperty("type").toString();
-
-    if (type == "ready")
-    {
-        webReady = true;
-        sendTelemetryToWeb();
-    }
-    else if (type == "bandGain")
-    {
-        int band = static_cast<int>(obj->getProperty("band"));
-        float db = static_cast<float>(obj->getProperty("gain"));
-        audioProcessor.setEqBandGain(band, db);
-    }
-    else if (type == "bandQ")
-    {
-        int band = static_cast<int>(obj->getProperty("band"));
-        float q = static_cast<float>(obj->getProperty("q"));
-        audioProcessor.setEqBandQ(band, q);
-    }
-    else if (type == "bandMute")
-    {
-        int band = static_cast<int>(obj->getProperty("band"));
-        bool muted = static_cast<bool>(obj->getProperty("muted"));
-        audioProcessor.setEqBandMute(band, muted);
-    }
-    else if (type == "masterGain")
-    {
-        float db = static_cast<float>(obj->getProperty("db"));
-        bool muted = static_cast<bool>(obj->getProperty("muted"));
-        audioProcessor.setFinalMaster(db, muted);
-    }
-    else if (type == "routing")
-    {
-        auto inputId = obj->getProperty("input").toString();
-        auto outputId = obj->getProperty("output").toString();
-        auto mode = obj->getProperty("channelMode").toString();
-        audioProcessor.applyAsioRoutingFromUi(inputId, outputId, mode);
-    }
-    else if (type == "mic")
-    {
-        int ch = static_cast<int>(obj->getProperty("ch"));
-        bool active = static_cast<bool>(obj->getProperty("active"));
-        float gainDb = static_cast<float>(obj->getProperty("gainDb"));
-        bool pad = static_cast<bool>(obj->getProperty("pad"));
-        int monoMode = static_cast<int>(obj->getProperty("monoMode"));
-        audioProcessor.setMicChannelState(ch, active, gainDb, pad, monoMode);
-    }
-}
-
-void GOMBESMixAudioProcessorEditor::sendTelemetryToWeb()
-{
-    if (!webView || !webReady)
-        return;
-
-    auto telemetry = audioProcessor.getUiTelemetry();
-    auto json = juce::JSON::toString(telemetry, true);
-    webView->emitEventIfBrowserIsVisible("cawetTelemetry", telemetry);
-    juce::ignoreUnused(json);
-}
-
-void GOMBESMixAudioProcessorEditor::timerCallback()
-{
-    sendTelemetryToWeb();
-}
-
-void GOMBESMixAudioProcessorEditor::paint(juce::Graphics& g)
-{
-    g.fillAll(juce::Colours::black);
-}
-
-void GOMBESMixAudioProcessorEditor::resized()
-{
+    stopTimer();
+#if JUCE_WEB_BROWSER
     if (webView != nullptr)
-        webView->setBounds(getLocalBounds());
+    {
+        removeChildComponent(webView.get());
+        webView.reset();
+    }
+#endif
+}
+
+void GOMBESMixPROAudioProcessorEditor::paint(juce::Graphics& g)
+{
+    g.fillAll(juce::Colour(0xff121417));
+}
+
+void GOMBESMixPROAudioProcessorEditor::resized()
+{
+    auto area = getLocalBounds();
+#if JUCE_WEB_BROWSER
+    if (webView != nullptr)
+        webView->setBounds(area);
+#endif
+}
+
+void GOMBESMixPROAudioProcessorEditor::timerCallback()
+{
+#if JUCE_WEB_BROWSER
+    if (webView == nullptr || !isShowing())
+        return;
+
+    if (!initialPageLoaded)
+    {
+        initialPageLoaded = true;
+        auto localHtml = getExecutableDirectory().getChildFile("index.html");
+        if (localHtml.existsAsFile())
+            webView->goToURL(juce::URL(localHtml).toString(false));
+        else
+            webView->goToURL(webView->getResourceProviderRoot());
+    }
+#endif
+}
+
+juce::File GOMBESMixPROAudioProcessorEditor::getExecutableDirectory() const
+{
+    return juce::File::getSpecialLocation(juce::File::currentExecutableFile)
+        .getParentDirectory();
 }
