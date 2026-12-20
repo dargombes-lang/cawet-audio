@@ -18,7 +18,7 @@ namespace
 
     juce::File findExternalWebRoot()
     {
-        auto exeDir = juce::File::getSpecialLocation(juce::File::currentExecutableDirectory);
+       auto exeDir = juce::File::getSpecialLocation(juce::File::currentExecutableFile).getParentDirectory();
         juce::Array<juce::File> candidates = {
             exeDir,
             exeDir.getParentDirectory(),
