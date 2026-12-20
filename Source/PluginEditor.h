@@ -1,33 +1,30 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <juce_gui_extra/juce_gui_extra.h>
+#include "PluginProcessor.h"
 
-class GOMBESMixAudioProcessor;
-
-class GOMBESMixAudioProcessorEditor : public juce::AudioProcessorEditor,
-                                      private juce::Timer
+class GOMBESMixPROAudioProcessorEditor final
+    : public juce::AudioProcessorEditor,
+      private juce::Timer
 {
 public:
-    explicit GOMBESMixAudioProcessorEditor(GOMBESMixAudioProcessor&);
-    ~GOMBESMixAudioProcessorEditor() override;
+    explicit GOMBESMixPROAudioProcessorEditor(GOMBESMixPROAudioProcessor&);
+    ~GOMBESMixPROAudioProcessorEditor() override;
 
     void paint(juce::Graphics&) override;
     void resized() override;
 
 private:
     void timerCallback() override;
-    void setupWebBrowser();
-    void handleWebMessage(const juce::var& payload);
-    void sendTelemetryToWeb();
+    juce::File getExecutableDirectory() const;
 
-    std::optional<juce::WebBrowserComponent::Resource>
-        handleResourceRequest(const juce::String& url);
+    GOMBESMixPROAudioProcessor& audioProcessor;
 
-    GOMBESMixAudioProcessor& audioProcessor;
-
+#if JUCE_WEB_BROWSER
     std::unique_ptr<juce::WebBrowserComponent> webView;
-    juce::File externalWebRoot;
-    bool webReady = false;
+#endif
+    bool initialPageLoaded = false;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GOMBESMixAudioProcessorEditor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GOMBESMixPROAudioProcessorEditor)
 };
