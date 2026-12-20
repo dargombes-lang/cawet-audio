@@ -34,6 +34,34 @@ else()
     set(CAWET_HAS_ASIO OFF)
 endif()
 
+# 2b. Deteksi WebView2 SDK (Windows)
+set(WEBVIEW2_INCLUDE_DIR "")
+if(WIN32)
+    set(_wv_candidates
+        "$ENV{WEBVIEW2_INCLUDE}"
+        "${JUCE_WEBVIEW2_PACKAGE_LOCATION}/build/native/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/webview2/build/native/include"
+    )
+    file(GLOB _wv_nuget_matches
+        "${CMAKE_CURRENT_SOURCE_DIR}/webview2/Microsoft.Web.WebView2.*/build/native/include"
+        "${JUCE_WEBVIEW2_PACKAGE_LOCATION}/Microsoft.Web.WebView2.*/build/native/include"
+    )
+    list(APPEND _wv_candidates ${_wv_nuget_matches})
+
+    foreach(_cand IN LISTS _wv_candidates)
+        if(_cand AND EXISTS "${_cand}/WebView2.h")
+            set(WEBVIEW2_INCLUDE_DIR "${_cand}")
+            break()
+        endif()
+    endforeach()
+
+    if(WEBVIEW2_INCLUDE_DIR)
+        message(STATUS "WebView2 headers found: ${WEBVIEW2_INCLUDE_DIR}")
+    else()
+        message(WARNING "WebView2.h not found; disabling JUCE_USE_WIN_WEBVIEW2")
+    endif()
+endif()
+
 # 3. Target Plugin + Standalone (.exe)
 juce_add_plugin(GOMBESMixPRO
     COMPANY_NAME "Synowski"
@@ -87,10 +115,16 @@ endif()
 # 6. Definisi kompilasi (ASIO + WebView2 di Windows)
 target_compile_definitions(GOMBESMixPRO PUBLIC
     JUCE_WEB_BROWSER=1
-    JUCE_USE_WIN_WEBVIEW2=1
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
 )
+
+if(WIN32 AND WEBVIEW2_INCLUDE_DIR)
+    target_compile_definitions(GOMBESMixPRO PUBLIC JUCE_USE_WIN_WEBVIEW2=1)
+    target_include_directories(GOMBESMixPRO PRIVATE "${WEBVIEW2_INCLUDE_DIR}")
+else()
+    target_compile_definitions(GOMBESMixPRO PUBLIC JUCE_USE_WIN_WEBVIEW2=0)
+endif()
 
 if(CAWET_HAS_ASIO AND WIN32)
     target_compile_definitions(GOMBESMixPRO PUBLIC JUCE_ASIO=1)
