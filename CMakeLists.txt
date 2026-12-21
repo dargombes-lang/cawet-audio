@@ -72,7 +72,6 @@ if(WIN32)
     endif()
 
     if(WEBVIEW2_INCLUDE_DIR)
-        # Turunkan folder root paket WebView2 agar JUCE menemukan WebView2LoaderStatic.lib
         get_filename_component(_wv_native "${WEBVIEW2_INCLUDE_DIR}" DIRECTORY)
         get_filename_component(_wv_build  "${_wv_native}" DIRECTORY)
         get_filename_component(_wv_root   "${_wv_build}" DIRECTORY)
@@ -85,6 +84,7 @@ if(WIN32)
 endif()
 
 # 3. Target Plugin + Standalone (.exe)
+# NEEDS_WEBVIEW2 sengaja tidak dipasang di sini agar JUCE tidak mencari WebView2_root_dir-NOTFOUND
 juce_add_plugin(GOMBESMixPRO
     COMPANY_NAME "Synowski"
     IS_SYNTH FALSE
@@ -98,7 +98,6 @@ juce_add_plugin(GOMBESMixPRO
     FORMATS VST3 Standalone
     PRODUCT_NAME "GOMBESMix PRO"
     NEEDS_WEB_BROWSER TRUE
-    
 )
 
 juce_generate_juce_header(GOMBESMixPRO)
@@ -154,7 +153,7 @@ if(CAWET_HAS_ASIO AND WIN32)
     target_include_directories(GOMBESMixPRO PRIVATE "${ASIO_SDK_COMMON_DIR}")
 endif()
 
-# 7. Modul JUCE
+# 7. Modul JUCE + Link static WebView2LoaderStatic.lib
 target_link_libraries(GOMBESMixPRO
     PRIVATE
         juce::juce_audio_utils
@@ -167,6 +166,16 @@ target_link_libraries(GOMBESMixPRO
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags
 )
+
+if(WIN32 AND JUCE_WEBVIEW2_PACKAGE_LOCATION)
+    set(_wv_lib "${JUCE_WEBVIEW2_PACKAGE_LOCATION}/build/native/x64/WebView2LoaderStatic.lib")
+    if(EXISTS "${_wv_lib}")
+        message(STATUS "Linking WebView2 static loader: ${_wv_lib}")
+        target_link_libraries(GOMBESMixPRO PRIVATE "${_wv_lib}")
+    else()
+        message(WARNING "WebView2LoaderStatic.lib not found at ${_wv_lib}")
+    endif()
+endif()
 
 # 8. Salin aset web ke folder output Standalone (.exe) sebagai fallback lokal
 if(TARGET GOMBESMixPRO_Standalone AND WEB_ASSETS)
