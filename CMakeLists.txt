@@ -72,7 +72,13 @@ if(WIN32)
     endif()
 
     if(WEBVIEW2_INCLUDE_DIR)
+        # Turunkan folder root paket WebView2 agar JUCE menemukan WebView2LoaderStatic.lib
+        get_filename_component(_wv_native "${WEBVIEW2_INCLUDE_DIR}" DIRECTORY)
+        get_filename_component(_wv_build  "${_wv_native}" DIRECTORY)
+        get_filename_component(_wv_root   "${_wv_build}" DIRECTORY)
+        set(JUCE_WEBVIEW2_PACKAGE_LOCATION "${_wv_root}" CACHE PATH "" FORCE)
         message(STATUS "WebView2 headers found: ${WEBVIEW2_INCLUDE_DIR}")
+        message(STATUS "WebView2 root dir set to: ${JUCE_WEBVIEW2_PACKAGE_LOCATION}")
     else()
         message(WARNING "WebView2.h not found; disabling JUCE_USE_WIN_WEBVIEW2")
     endif()
