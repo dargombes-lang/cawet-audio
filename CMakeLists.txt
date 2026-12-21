@@ -98,7 +98,7 @@ juce_add_plugin(GOMBESMixPRO
     FORMATS VST3 Standalone
     PRODUCT_NAME "GOMBESMix PRO"
     NEEDS_WEB_BROWSER TRUE
-    NEEDS_WEBVIEW2 TRUE
+    
 )
 
 juce_generate_juce_header(GOMBESMixPRO)
