@@ -39,13 +39,11 @@ void GOMBESMixAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlo
 
     juce::dsp::ProcessSpec spec{ sampleRate, static_cast<juce::uint32>(samplesPerBlock), 2 };
     eqFilters.clear();
-
     for (int i = 0; i < kNumEqBands; ++i)
     {
         auto* filter = eqFilters.add(new FilterBand());
         filter->prepare(spec);
     }
-
     updateEqFilters();
 }
 
@@ -65,9 +63,7 @@ void GOMBESMixAudioProcessor::updateEqFilters()
         const float q    = juce::jlimit(0.5f, 12.0f, bandQs[i].load());
         const float gain = bandMutes[i].load() ? 0.0f : bandGainsDb[i].load();
         const float lin  = juce::Decibels::decibelsToGain(gain, -60.0f);
-
-        *eqFilters[i]->state = *juce::dsp::IIR::Coefficients<float>::makePeakFilter(
-            currentSampleRate, freq, q, lin);
+        *eqFilters[i]->state = *juce::dsp::IIR::Coefficients<float>::makePeakFilter(currentSampleRate, freq, q, lin);
     }
 }
 
@@ -94,15 +90,12 @@ void GOMBESMixAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
 
     juce::dsp::AudioBlock<float> block(stereoBus);
     juce::dsp::ProcessContextReplacing<float> ctx(block);
-
     for (auto* filter : eqFilters)
         filter->process(ctx);
 
-    const float masterGain = finalMasterMuted.load()
-        ? 0.0f
-        : juce::Decibels::decibelsToGain(finalMasterDb.load(), -60.0f);
-
+    const float masterGain = finalMasterMuted.load() ? 0.0f : juce::Decibels::decibelsToGain(finalMasterDb.load(), -60.0f);
     const int mode = channelModeId.load();
+
     if (mode == 1) // Mono Sum
     {
         for (int s = 0; s < numSamples; ++s)
@@ -165,9 +158,7 @@ void GOMBESMixAudioProcessor::setFinalMaster(float db, bool muted)
     finalMasterMuted.store(muted);
 }
 
-void GOMBESMixAudioProcessor::applyAsioRoutingFromUi(const juce::String& inputId,
-                                                    const juce::String& outputId,
-                                                    const juce::String& channelMode)
+void GOMBESMixAudioProcessor::applyAsioRoutingFromUi(const juce::String& inputId, const juce::String& outputId, const juce::String& channelMode)
 {
     if (outputId.containsIgnoreCase("11/12"))      activeOutputPair.store(5);
     else if (outputId.containsIgnoreCase("9/10")) activeOutputPair.store(4);
@@ -205,7 +196,6 @@ void GOMBESMixAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
     juce::ValueTree state("GOMBESMixState");
     state.setProperty("masterDb", finalMasterDb.load(), nullptr);
     state.setProperty("masterMuted", finalMasterMuted.load(), nullptr);
-
     juce::MemoryOutputStream stream(destData, false);
     state.writeToStream(stream);
 }
