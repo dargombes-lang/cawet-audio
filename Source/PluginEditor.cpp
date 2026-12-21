@@ -6,7 +6,10 @@ GOMBESMixAudioProcessorEditor::GOMBESMixAudioProcessorEditor(GOMBESMixAudioProce
     setSize(1280, 760);
 
 #if JUCE_WEB_BROWSER
-    webView = std::make_unique<juce::WebBrowserComponent>();
+    auto options = juce::WebBrowserComponent::Options{}
+        .withBackend(juce::WebBrowserComponent::Options::Backend::webview2);
+
+    webView = std::make_unique<juce::WebBrowserComponent>(options);
     addAndMakeVisible(*webView);
 
     auto htmlFile = getExecutableDirectory().getChildFile("index.html");
