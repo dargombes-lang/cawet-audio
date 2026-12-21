@@ -34,7 +34,7 @@ else()
     set(CAWET_HAS_ASIO OFF)
 endif()
 
-# 2b. Deteksi WebView2 SDK (Windows)
+# 2b. Deteksi / Unduh Otomatis WebView2 SDK (Windows)
 set(WEBVIEW2_INCLUDE_DIR "")
 if(WIN32)
     set(_wv_candidates
@@ -54,6 +54,22 @@ if(WIN32)
             break()
         endif()
     endforeach()
+
+    # Jika WebView2.h belum ada, unduh otomatis paket NuGet resmi
+    if(NOT WEBVIEW2_INCLUDE_DIR)
+        include(FetchContent)
+        FetchContent_Declare(
+            webview2_nuget
+            URL "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.2903.40"
+            DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        )
+        FetchContent_MakeAvailable(webview2_nuget)
+
+        if(EXISTS "${webview2_nuget_SOURCE_DIR}/build/native/include/WebView2.h")
+            set(WEBVIEW2_INCLUDE_DIR "${webview2_nuget_SOURCE_DIR}/build/native/include")
+            set(JUCE_WEBVIEW2_PACKAGE_LOCATION "${webview2_nuget_SOURCE_DIR}" CACHE PATH "" FORCE)
+        endif()
+    endif()
 
     if(WEBVIEW2_INCLUDE_DIR)
         message(STATUS "WebView2 headers found: ${WEBVIEW2_INCLUDE_DIR}")
@@ -76,6 +92,7 @@ juce_add_plugin(GOMBESMixPRO
     FORMATS VST3 Standalone
     PRODUCT_NAME "GOMBESMix PRO"
     NEEDS_WEB_BROWSER TRUE
+    NEEDS_WEBVIEW2 TRUE
 )
 
 juce_generate_juce_header(GOMBESMixPRO)
