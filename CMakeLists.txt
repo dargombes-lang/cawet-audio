@@ -4,7 +4,6 @@ project(GOMBESMixPRO VERSION 1.0.0)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Bersihkan cache WebView2 lama yang rusak / NOTFOUND sebelum JUCE di-load
 if(DEFINED JUCE_WEBVIEW2_PACKAGE_LOCATION AND JUCE_WEBVIEW2_PACKAGE_LOCATION MATCHES "NOTFOUND")
     unset(JUCE_WEBVIEW2_PACKAGE_LOCATION CACHE)
 endif()
@@ -12,7 +11,6 @@ if(DEFINED WebView2_root_dir AND WebView2_root_dir MATCHES "NOTFOUND")
     unset(WebView2_root_dir CACHE)
 endif()
 
-# 0. Deteksi / Unduh WebView2 SDK (Windows) SEBELUM JUCE di-configure
 set(WEBVIEW2_INCLUDE_DIR "")
 set(_wv_root_resolved "")
 
@@ -69,7 +67,6 @@ if(WIN32)
     endif()
 endif()
 
-# 1. Lokasi JUCE (lokal, JUCE_DIR, atau FetchContent)
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/JUCE/CMakeLists.txt")
     add_subdirectory(JUCE)
 elseif(DEFINED JUCE_DIR AND EXISTS "${JUCE_DIR}/CMakeLists.txt")
@@ -85,7 +82,6 @@ else()
     FetchContent_MakeAvailable(JUCE)
 endif()
 
-# 2. Path Steinberg ASIO SDK (folder common saja)
 set(ASIO_SDK_COMMON_DIR
     "${CMAKE_CURRENT_SOURCE_DIR}/ASIO-SDK_2.3.5_2026-12-10/ASIOSDK/common"
 )
@@ -99,7 +95,6 @@ else()
     set(CAWET_HAS_ASIO OFF)
 endif()
 
-# 3. Target Plugin + Standalone (.exe)
 set(_needs_wv2 FALSE)
 if(WIN32 AND _wv_root_resolved)
     set(_needs_wv2 TRUE)
@@ -123,7 +118,6 @@ juce_add_plugin(GOMBESMixPRO
 
 juce_generate_juce_header(GOMBESMixPRO)
 
-# 4. Sumber C++
 file(GLOB_RECURSE CAWET_SOURCES
     CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/Source/*.h"
@@ -132,7 +126,6 @@ file(GLOB_RECURSE CAWET_SOURCES
 
 target_sources(GOMBESMixPRO PRIVATE ${CAWET_SOURCES})
 
-# 5. Embed aset web (index.html, app.js, logo bintoro.jpg) ke BinaryData
 set(WEB_ASSETS "")
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/index.html")
     list(APPEND WEB_ASSETS "${CMAKE_CURRENT_SOURCE_DIR}/index.html")
@@ -155,19 +148,20 @@ else()
     target_compile_definitions(GOMBESMixPRO PRIVATE CAWET_HAS_EMBEDDED_WEB=0)
 endif()
 
-# 6. Definisi kompilasi (ASIO aktif)
 target_compile_definitions(GOMBESMixPRO PUBLIC
     JUCE_WEB_BROWSER=1
     JUCE_VST3_CAN_REPLACE_VST2=0
-    JUCE_DISPLAY_SPLASH_SCREEN=0
 )
+
+if(WIN32 AND _needs_wv2)
+    target_compile_definitions(GOMBESMixPRO PUBLIC JUCE_USE_WIN_WEBVIEW2=1)
+endif()
 
 if(CAWET_HAS_ASIO AND WIN32)
     target_compile_definitions(GOMBESMixPRO PUBLIC JUCE_ASIO=1)
     target_include_directories(GOMBESMixPRO PRIVATE "${ASIO_SDK_COMMON_DIR}")
 endif()
 
-# 7. Modul JUCE
 target_link_libraries(GOMBESMixPRO
     PRIVATE
         juce::juce_audio_utils
@@ -181,7 +175,6 @@ target_link_libraries(GOMBESMixPRO
         juce::juce_recommended_warning_flags
 )
 
-# 8. Salin aset web ke folder output Standalone (.exe) sebagai fallback lokal
 if(TARGET GOMBESMixPRO_Standalone AND WEB_ASSETS)
     add_custom_command(TARGET GOMBESMixPRO_Standalone POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
