@@ -36,6 +36,8 @@ void GOMBESMixAudioProcessorEditor::resized()
 void GOMBESMixAudioProcessorEditor::timerCallback()
 {
 #if JUCE_WEB_BROWSER
+    static int ticksAfterCreate = 0;
+
     if (webView == nullptr)
     {
         auto userDataFolder = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
@@ -57,16 +59,17 @@ void GOMBESMixAudioProcessorEditor::timerCallback()
         webView = std::make_unique<juce::WebBrowserComponent>(options);
         webView->setBounds(getLocalBounds());
         addAndMakeVisible(*webView);
+        ticksAfterCreate = 0;
         return;
     }
 
-    if (!initialPageLoaded)
+    ++ticksAfterCreate;
+    if (!initialPageLoaded && ticksAfterCreate >= 5)
     {
         auto htmlFile = getExecutableDirectory().getChildFile("index.html");
         if (htmlFile.existsAsFile())
         {
-            auto url = juce::URL(htmlFile).toString(false);
-            webView->goToURL(url);
+            webView->goToURL(juce::URL(htmlFile).toString(false));
             initialPageLoaded = true;
             stopTimer();
         }
