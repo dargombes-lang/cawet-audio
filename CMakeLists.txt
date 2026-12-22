@@ -4,42 +4,15 @@ project(GOMBESMixPRO VERSION 1.0.0)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Bersihkan cache WebView2 lama yang rusak / NOTFOUND
+# Bersihkan cache WebView2 lama yang rusak / NOTFOUND sebelum JUCE di-load
 if(DEFINED JUCE_WEBVIEW2_PACKAGE_LOCATION AND JUCE_WEBVIEW2_PACKAGE_LOCATION MATCHES "NOTFOUND")
     unset(JUCE_WEBVIEW2_PACKAGE_LOCATION CACHE)
 endif()
-
-# 1. Lokasi JUCE (lokal, JUCE_DIR, atau FetchContent)
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/JUCE/CMakeLists.txt")
-    add_subdirectory(JUCE)
-elseif(DEFINED JUCE_DIR AND EXISTS "${JUCE_DIR}/CMakeLists.txt")
-    add_subdirectory("${JUCE_DIR}" JUCE_build)
-else()
-    include(FetchContent)
-    FetchContent_Declare(
-        JUCE
-        GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
-        GIT_TAG 8.0.4
-        GIT_SHALLOW TRUE
-    )
-    FetchContent_MakeAvailable(JUCE)
+if(DEFINED WebView2_root_dir AND WebView2_root_dir MATCHES "NOTFOUND")
+    unset(WebView2_root_dir CACHE)
 endif()
 
-# 2. Path Steinberg ASIO SDK (folder common saja)
-set(ASIO_SDK_COMMON_DIR
-    "${CMAKE_CURRENT_SOURCE_DIR}/ASIO-SDK_2.3.5_2026-12-10/ASIOSDK/common"
-)
-
-if(EXISTS "${ASIO_SDK_COMMON_DIR}/iasiodrv.h")
-    message(STATUS "ASIO SDK found: ${ASIO_SDK_COMMON_DIR}")
-    juce_set_asio_sdk_path("${ASIO_SDK_COMMON_DIR}")
-    set(CAWET_HAS_ASIO ON)
-else()
-    message(WARNING "ASIO SDK common headers not found at ${ASIO_SDK_COMMON_DIR}")
-    set(CAWET_HAS_ASIO OFF)
-endif()
-
-# 2b. Deteksi / Unduh Otomatis WebView2 SDK (Windows) untuk JUCE 8
+# 0. Deteksi / Unduh WebView2 SDK (Windows) SEBELUM JUCE di-configure
 set(WEBVIEW2_INCLUDE_DIR "")
 set(_wv_root_resolved "")
 
@@ -48,20 +21,12 @@ if(WIN32)
     if(DEFINED ENV{WEBVIEW2_INCLUDE} AND NOT "$ENV{WEBVIEW2_INCLUDE}" STREQUAL "")
         list(APPEND _wv_candidates "$ENV{WEBVIEW2_INCLUDE}")
     endif()
-    if(DEFINED JUCE_WEBVIEW2_PACKAGE_LOCATION AND EXISTS "${JUCE_WEBVIEW2_PACKAGE_LOCATION}/build/native/include/WebView2.h")
-        list(APPEND _wv_candidates "${JUCE_WEBVIEW2_PACKAGE_LOCATION}/build/native/include")
-    endif()
-    list(APPEND _wv_candidates "${CMAKE_CURRENT_SOURCE_DIR}/webview2/build/native/include")
-
+    list(APPEND _wv_candidates
+        "${CMAKE_CURRENT_SOURCE_DIR}/webview2/build/native/include"
+    )
     file(GLOB _wv_nuget_matches
         "${CMAKE_CURRENT_SOURCE_DIR}/webview2/Microsoft.Web.WebView2.*/build/native/include"
     )
-    if(DEFINED JUCE_WEBVIEW2_PACKAGE_LOCATION AND EXISTS "${JUCE_WEBVIEW2_PACKAGE_LOCATION}")
-        file(GLOB _wv_pkg_matches
-            "${JUCE_WEBVIEW2_PACKAGE_LOCATION}/Microsoft.Web.WebView2.*/build/native/include"
-        )
-        list(APPEND _wv_nuget_matches ${_wv_pkg_matches})
-    endif()
     list(APPEND _wv_candidates ${_wv_nuget_matches})
 
     foreach(_cand IN LISTS _wv_candidates)
@@ -94,12 +59,44 @@ if(WIN32)
 
     if(_wv_root_resolved AND EXISTS "${_wv_root_resolved}/build/native/x64/WebView2LoaderStatic.lib")
         set(JUCE_WEBVIEW2_PACKAGE_LOCATION "${_wv_root_resolved}" CACHE PATH "" FORCE)
+        set(WebView2_root_dir "${_wv_root_resolved}" CACHE PATH "" FORCE)
         message(STATUS "WebView2 package location: ${JUCE_WEBVIEW2_PACKAGE_LOCATION}")
     else()
         unset(JUCE_WEBVIEW2_PACKAGE_LOCATION CACHE)
+        unset(WebView2_root_dir CACHE)
         set(_wv_root_resolved "")
-        message(WARNING "WebView2 SDK/loader not complete; disabling NEEDS_WEBVIEW2")
+        message(WARNING "WebView2LoaderStatic.lib (x64) not found; disabling NEEDS_WEBVIEW2")
     endif()
+endif()
+
+# 1. Lokasi JUCE (lokal, JUCE_DIR, atau FetchContent)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/JUCE/CMakeLists.txt")
+    add_subdirectory(JUCE)
+elseif(DEFINED JUCE_DIR AND EXISTS "${JUCE_DIR}/CMakeLists.txt")
+    add_subdirectory("${JUCE_DIR}" JUCE_build)
+else()
+    include(FetchContent)
+    FetchContent_Declare(
+        JUCE
+        GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+        GIT_TAG 8.0.4
+        GIT_SHALLOW TRUE
+    )
+    FetchContent_MakeAvailable(JUCE)
+endif()
+
+# 2. Path Steinberg ASIO SDK (folder common saja)
+set(ASIO_SDK_COMMON_DIR
+    "${CMAKE_CURRENT_SOURCE_DIR}/ASIO-SDK_2.3.5_2026-12-10/ASIOSDK/common"
+)
+
+if(EXISTS "${ASIO_SDK_COMMON_DIR}/iasiodrv.h")
+    message(STATUS "ASIO SDK found: ${ASIO_SDK_COMMON_DIR}")
+    juce_set_asio_sdk_path("${ASIO_SDK_COMMON_DIR}")
+    set(CAWET_HAS_ASIO ON)
+else()
+    message(WARNING "ASIO SDK common headers not found at ${ASIO_SDK_COMMON_DIR}")
+    set(CAWET_HAS_ASIO OFF)
 endif()
 
 # 3. Target Plugin + Standalone (.exe)
