@@ -1,12 +1,10 @@
 #pragma once
 
 #include <JuceHeader.h>
-#include <juce_gui_extra/juce_gui_extra.h>
 #include "PluginProcessor.h"
 
-class GOMBESMixAudioProcessorEditor final
-    : public juce::AudioProcessorEditor,
-      private juce::Timer
+class GOMBESMixAudioProcessorEditor : public juce::AudioProcessorEditor,
+                                      private juce::Timer
 {
 public:
     explicit GOMBESMixAudioProcessorEditor(GOMBESMixAudioProcessor&);
@@ -18,6 +16,8 @@ public:
 private:
     void timerCallback() override;
     juce::File getExecutableDirectory() const;
+
+    std::optional<juce::WebBrowserComponent::Resource> handleResourceRequest(const juce::String& url);
 
     GOMBESMixAudioProcessor& audioProcessor;
 
