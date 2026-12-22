@@ -68,15 +68,12 @@ jobs:
           $cmakeArgs = @(
             "-B", "build",
             "-G", "Visual Studio 17 2022",
-            "-A", "x64",
-            "-DJUCE_DIR=$PWD/JUCE"
+            "-A", "x64"
           )
 
           if ($env:HAS_WV2_LIB -eq "1" -and (Test-Path $env:WEBVIEW2_PKG_ROOT)) {
             $cmakeArgs += "-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$($env:WEBVIEW2_PKG_ROOT)"
             $cmakeArgs += "-DWebView2_root_dir=$($env:WEBVIEW2_PKG_ROOT)"
-          } else {
-            $cmakeArgs += "-DJUCE_USE_WIN_WEBVIEW2=0"
           }
 
           cmake @cmakeArgs
