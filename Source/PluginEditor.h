@@ -17,8 +17,6 @@ private:
     void timerCallback() override;
     juce::File getExecutableDirectory() const;
 
-    std::optional<juce::WebBrowserComponent::Resource> handleResourceRequest(const juce::String& url);
-
     GOMBESMixAudioProcessor& audioProcessor;
 
 #if JUCE_WEB_BROWSER
