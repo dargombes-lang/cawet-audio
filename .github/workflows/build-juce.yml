@@ -50,7 +50,7 @@ jobs:
           "WEBVIEW2_INCLUDE=$inc" | Out-File -FilePath $env:GITHUB_ENV -Append
 
           if ($lib) {
-            $pkgRoot = Split-Path (Split-Path (Split-Path $lib.FullName -Parent) -Parent) -Parent
+            $pkgRoot = $wvDir
             Write-Host "WEBVIEW2_PKG_ROOT=$pkgRoot"
             Write-Host "WEBVIEW2_LIB=$($lib.FullName)"
             "WEBVIEW2_PKG_ROOT=$pkgRoot" | Out-File -FilePath $env:GITHUB_ENV -Append
