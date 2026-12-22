@@ -11,13 +11,12 @@ GOMBESMixAudioProcessorEditor::GOMBESMixAudioProcessorEditor(GOMBESMixAudioProce
                               .getChildFile("WebView2");
     userDataFolder.createDirectory();
 
-    auto wv2Options = juce::WebBrowserComponent::Options::WinWebView2{}
-        .withUserDataFolder(userDataFolder)
-        .withBackgroundColour(juce::Colours::black);
-
     auto options = juce::WebBrowserComponent::Options{}
         .withBackend(juce::WebBrowserComponent::Options::Backend::webview2)
-        .withWinWebView2Options(wv2Options);
+        .withWinWebView2Options(
+            juce::WebBrowserComponent::Options::WinWebView2{}
+                .withUserDataFolder(userDataFolder)
+                .withBackgroundColour(juce::Colours::black));
 
     webView = std::make_unique<juce::WebBrowserComponent>(options);
     addAndMakeVisible(*webView);
