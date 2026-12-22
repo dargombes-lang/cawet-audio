@@ -4,6 +4,11 @@ project(GOMBESMixPRO VERSION 1.0.0)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Bersihkan cache WebView2 lama yang rusak / NOTFOUND
+if(DEFINED JUCE_WEBVIEW2_PACKAGE_LOCATION AND JUCE_WEBVIEW2_PACKAGE_LOCATION MATCHES "NOTFOUND")
+    unset(JUCE_WEBVIEW2_PACKAGE_LOCATION CACHE)
+endif()
+
 # 1. Lokasi JUCE (lokal, JUCE_DIR, atau FetchContent)
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/JUCE/CMakeLists.txt")
     add_subdirectory(JUCE)
@@ -36,16 +41,27 @@ endif()
 
 # 2b. Deteksi / Unduh Otomatis WebView2 SDK (Windows) untuk JUCE 8
 set(WEBVIEW2_INCLUDE_DIR "")
+set(_wv_root_resolved "")
+
 if(WIN32)
-    set(_wv_candidates
-        "$ENV{WEBVIEW2_INCLUDE}"
-        "${JUCE_WEBVIEW2_PACKAGE_LOCATION}/build/native/include"
-        "${CMAKE_CURRENT_SOURCE_DIR}/webview2/build/native/include"
-    )
+    set(_wv_candidates "")
+    if(DEFINED ENV{WEBVIEW2_INCLUDE} AND NOT "$ENV{WEBVIEW2_INCLUDE}" STREQUAL "")
+        list(APPEND _wv_candidates "$ENV{WEBVIEW2_INCLUDE}")
+    endif()
+    if(DEFINED JUCE_WEBVIEW2_PACKAGE_LOCATION AND EXISTS "${JUCE_WEBVIEW2_PACKAGE_LOCATION}/build/native/include/WebView2.h")
+        list(APPEND _wv_candidates "${JUCE_WEBVIEW2_PACKAGE_LOCATION}/build/native/include")
+    endif()
+    list(APPEND _wv_candidates "${CMAKE_CURRENT_SOURCE_DIR}/webview2/build/native/include")
+
     file(GLOB _wv_nuget_matches
         "${CMAKE_CURRENT_SOURCE_DIR}/webview2/Microsoft.Web.WebView2.*/build/native/include"
-        "${JUCE_WEBVIEW2_PACKAGE_LOCATION}/Microsoft.Web.WebView2.*/build/native/include"
     )
+    if(DEFINED JUCE_WEBVIEW2_PACKAGE_LOCATION AND EXISTS "${JUCE_WEBVIEW2_PACKAGE_LOCATION}")
+        file(GLOB _wv_pkg_matches
+            "${JUCE_WEBVIEW2_PACKAGE_LOCATION}/Microsoft.Web.WebView2.*/build/native/include"
+        )
+        list(APPEND _wv_nuget_matches ${_wv_pkg_matches})
+    endif()
     list(APPEND _wv_candidates ${_wv_nuget_matches})
 
     foreach(_cand IN LISTS _wv_candidates)
@@ -66,24 +82,29 @@ if(WIN32)
 
         if(EXISTS "${webview2_nuget_SOURCE_DIR}/build/native/include/WebView2.h")
             set(WEBVIEW2_INCLUDE_DIR "${webview2_nuget_SOURCE_DIR}/build/native/include")
-            set(JUCE_WEBVIEW2_PACKAGE_LOCATION "${webview2_nuget_SOURCE_DIR}" CACHE PATH "" FORCE)
+            set(_wv_root_resolved "${webview2_nuget_SOURCE_DIR}")
         endif()
     endif()
 
-    if(WEBVIEW2_INCLUDE_DIR)
+    if(WEBVIEW2_INCLUDE_DIR AND _wv_root_resolved STREQUAL "")
         get_filename_component(_wv_native "${WEBVIEW2_INCLUDE_DIR}" DIRECTORY)
         get_filename_component(_wv_build  "${_wv_native}" DIRECTORY)
-        get_filename_component(_wv_root   "${_wv_build}" DIRECTORY)
-        set(JUCE_WEBVIEW2_PACKAGE_LOCATION "${_wv_root}" CACHE PATH "" FORCE)
+        get_filename_component(_wv_root_resolved "${_wv_build}" DIRECTORY)
+    endif()
+
+    if(_wv_root_resolved AND EXISTS "${_wv_root_resolved}/build/native/x64/WebView2LoaderStatic.lib")
+        set(JUCE_WEBVIEW2_PACKAGE_LOCATION "${_wv_root_resolved}" CACHE PATH "" FORCE)
         message(STATUS "WebView2 package location: ${JUCE_WEBVIEW2_PACKAGE_LOCATION}")
     else()
-        message(WARNING "WebView2.h not found; WebView2 support may be disabled")
+        unset(JUCE_WEBVIEW2_PACKAGE_LOCATION CACHE)
+        set(_wv_root_resolved "")
+        message(WARNING "WebView2 SDK/loader not complete; disabling NEEDS_WEBVIEW2")
     endif()
 endif()
 
 # 3. Target Plugin + Standalone (.exe)
 set(_needs_wv2 FALSE)
-if(WIN32 AND JUCE_WEBVIEW2_PACKAGE_LOCATION)
+if(WIN32 AND _wv_root_resolved)
     set(_needs_wv2 TRUE)
 endif()
 
