@@ -2789,6 +2789,30 @@
     });
 
     bindHostTelemetry();
+const editMarqueeBtn = el("editSubMarqueeBtn");
+const marqueeRow = el("subMarqueeEditorRow");
+const marqueeInput = el("subMarqueeInput");
+const saveMarqueeBtn = el("saveSubMarqueeBtn");
+const marqueeText = el("subMarqueeText");
+
+if (editMarqueeBtn && marqueeRow && marqueeInput && marqueeText) {
+  editMarqueeBtn.onclick = () => {
+    const isOpen = marqueeRow.style.display === "flex";
+    marqueeRow.style.display = isOpen ? "none" : "flex";
+    if (!isOpen) {
+      marqueeInput.value = marqueeText.textContent.trim();
+      marqueeInput.focus();
+    }
+  };
+}
+
+if (saveMarqueeBtn && marqueeRow && marqueeInput && marqueeText) {
+  saveMarqueeBtn.onclick = () => {
+    const val = marqueeInput.value.trim();
+    if (val) marqueeText.textContent = val;
+    marqueeRow.style.display = "none";
+  };
+}
     requestAnimationFrame(processMeterAndGate);
   }
 
