@@ -19,13 +19,13 @@ namespace
         return "application/octet-stream";
     }
 
-    std::vector<std::byte> toByteVector(const char* data, int size)
+    std::vector<std::byte> toByteVector(const char* data, size_t size)
     {
         std::vector<std::byte> out;
         if (data != nullptr && size > 0)
         {
-            out.resize(static_cast<size_t>(size));
-            std::memcpy(out.data(), data, static_cast<size_t>(size));
+            out.resize(size));
+            std::memcpy(out.data(), data, size));
         }
         return out;
     }
@@ -160,7 +160,7 @@ GOMBESMixAudioProcessorEditor::GOMBESMixAudioProcessorEditor(GOMBESMixAudioProce
                 if (clean == "logo.png")
                 {
                     return juce::WebBrowserComponent::Resource{
-                        toByteVector(CawetWebAssets::logo_png, CawetWebAssets::logo_pngSize),
+                        toByteVector(CawetWebAssets::logo_png, static_cast<size_t>(CawetWebAssets::logo_pngSize),
                         "image/png"
                     };
                 }
