@@ -4,6 +4,7 @@ project(GOMBESMixPRO VERSION 1.0.0)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Reset invalid cache entries if any
 if(DEFINED JUCE_WEBVIEW2_PACKAGE_LOCATION AND JUCE_WEBVIEW2_PACKAGE_LOCATION MATCHES "NOTFOUND")
     unset(JUCE_WEBVIEW2_PACKAGE_LOCATION CACHE)
 endif()
@@ -11,6 +12,7 @@ if(DEFINED WebView2_root_dir AND WebView2_root_dir MATCHES "NOTFOUND")
     unset(WebView2_root_dir CACHE)
 endif()
 
+# Locate or fetch WebView2 SDK (Windows only)
 set(WEBVIEW2_INCLUDE_DIR "")
 set(_wv_root_resolved "")
 
@@ -67,6 +69,7 @@ if(WIN32)
     endif()
 endif()
 
+# Locate or fetch JUCE
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/JUCE/CMakeLists.txt")
     add_subdirectory(JUCE)
 elseif(DEFINED JUCE_DIR AND EXISTS "${JUCE_DIR}/CMakeLists.txt")
@@ -82,6 +85,7 @@ else()
     FetchContent_MakeAvailable(JUCE)
 endif()
 
+# Optional ASIO SDK
 set(ASIO_SDK_COMMON_DIR
     "${CMAKE_CURRENT_SOURCE_DIR}/ASIO-SDK_2.3.5_2026-12-10/ASIOSDK/common"
 )
@@ -126,16 +130,13 @@ file(GLOB_RECURSE CAWET_SOURCES
 
 target_sources(GOMBESMixPRO PRIVATE ${CAWET_SOURCES})
 
+# Embed & copy web assets (termasuk logo.png)
 set(WEB_ASSETS "")
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/index.html")
-    list(APPEND WEB_ASSETS "${CMAKE_CURRENT_SOURCE_DIR}/index.html")
-endif()
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/app.js")
-    list(APPEND WEB_ASSETS "${CMAKE_CURRENT_SOURCE_DIR}/app.js")
-endif()
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/logo bintoro.jpg")
-    list(APPEND WEB_ASSETS "${CMAKE_CURRENT_SOURCE_DIR}/logo bintoro.jpg")
-endif()
+foreach(_asset IN ITEMS "index.html" "app.js" "logo bintoro.jpg" "logo.png")
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_asset}")
+        list(APPEND WEB_ASSETS "${CMAKE_CURRENT_SOURCE_DIR}/${_asset}")
+    endif()
+endforeach()
 
 if(WEB_ASSETS)
     juce_add_binary_data(CawetWebAssets
