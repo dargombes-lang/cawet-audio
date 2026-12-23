@@ -10,7 +10,7 @@ namespace
 {
     juce::String getMimeTypeForExtension(const juce::String& ext)
     {
-        auto lower = ext.toLowerCase();
+        const auto lower = ext.toLowerCase();
         if (lower == "html" || lower == "htm")   return "text/html; charset=utf-8";
         if (lower == "js" || lower == "mjs")     return "application/javascript; charset=utf-8";
         if (lower == "css")                    return "text/css; charset=utf-8";
@@ -54,14 +54,7 @@ GOMBESMixAudioProcessorEditor::GOMBESMixAudioProcessorEditor(GOMBESMixAudioProce
     setSize(1280, 760);
 
 #if JUCE_WEB_BROWSER
-    juce::Component::SafePointer<GOMBESMixAudioProcessorEditor> safeThis(this);
-    juce::MessageManager::callAsync([safeThis]()
-    {
-        if (safeThis == nullptr)
-            return;
-
-        safeThis->initWebView();
-    });
+    initWebView();
 #endif
 
     startTimerHz(10);
@@ -86,6 +79,7 @@ void GOMBESMixAudioProcessorEditor::initWebView()
         return;
 
     const auto userDataFolder = resolveWebView2UserDataFolder();
+    const auto exeDir = getExecutableDirectory();
 
     juce::WebBrowserComponent::Options options;
 
@@ -156,7 +150,7 @@ void GOMBESMixAudioProcessorEditor::initWebView()
             }
         })
         .withResourceProvider(
-            [this](const juce::String& url) -> std::optional<juce::WebBrowserComponent::Resource>
+            [exeDir](const juce::String& url) -> std::optional<juce::WebBrowserComponent::Resource>
             {
                 auto clean = url.fromFirstOccurrenceOf("://", false, false)
                                 .fromFirstOccurrenceOf("/", false, false)
@@ -167,7 +161,7 @@ void GOMBESMixAudioProcessorEditor::initWebView()
 
                 clean = juce::URL::removeEscapeChars(clean);
 
-                const auto localFile = getExecutableDirectory().getChildFile(clean);
+                const auto localFile = exeDir.getChildFile(clean);
                 if (localFile.existsAsFile())
                 {
                     juce::MemoryBlock mb;
@@ -177,10 +171,10 @@ void GOMBESMixAudioProcessorEditor::initWebView()
                         if (mb.getSize() > 0)
                             std::memcpy(bytes.data(), mb.getData(), mb.getSize());
 
-                        const auto ext = localFile.getFileExtension().fromFirstOccurrenceOf(".", false, false);
+                        const auto fileExt = localFile.getFileExtension().fromFirstOccurrenceOf(".", false, false);
                         return juce::WebBrowserComponent::Resource{
                             std::move(bytes),
-                            getMimeTypeForExtension(ext)
+                            getMimeTypeForExtension(fileExt)
                         };
                     }
                 }
@@ -212,11 +206,10 @@ void GOMBESMixAudioProcessorEditor::initWebView()
                 return std::nullopt;
             });
 
-    auto created = std::make_unique<juce::WebBrowserComponent>(options);
-    created->setBounds(getLocalBounds());
-    addAndMakeVisible(*created);
-    created->goToURL(juce::WebBrowserComponent::getResourceProviderRoot());
-    webView = std::move(created);
+    webView = std::make_unique<juce::WebBrowserComponent>(options);
+    webView->setBounds(getLocalBounds());
+    addAndMakeVisible(*webView);
+    webView->goToURL(juce::WebBrowserComponent::getResourceProviderRoot());
 #endif
 }
 
@@ -236,7 +229,7 @@ void GOMBESMixAudioProcessorEditor::resized()
 void GOMBESMixAudioProcessorEditor::timerCallback()
 {
 #if JUCE_WEB_BROWSER
-    if (webView == nullptr || !initialPageLoaded)
+    if (webView == nullptr)
         return;
 
     webView->emitEventIfBrowserIsVisible("cawetTelemetry", audioProcessor.getUiTelemetry());
