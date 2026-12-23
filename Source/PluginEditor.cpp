@@ -53,68 +53,128 @@ GOMBESMixAudioProcessorEditor::GOMBESMixAudioProcessorEditor(GOMBESMixAudioProce
                 .withBackgroundColour(juce::Colours::black));
    #endif
 
-    options = options.withResourceProvider(
-        [this](const juce::String& url) -> std::optional<juce::WebBrowserComponent::Resource>
+    options = options
+        .withEventListener("cawetBridge", [this](const juce::var& payload)
         {
-            auto clean = url.fromFirstOccurrenceOf("://", false, false)
-                            .fromFirstOccurrenceOf("/", false, false)
-                            .upToFirstOccurrenceOf("?", false, false);
-
-            if (clean.isEmpty())
-                clean = "index.html";
-
-            clean = juce::URL::removeEscapeChars(clean);
-
-            auto localFile = getExecutableDirectory().getChildFile(clean);
-            if (localFile.existsAsFile())
+            if (auto* obj = payload.getDynamicObject())
             {
-                juce::MemoryBlock mb;
-                if (localFile.loadFileAsData(mb))
-                {
-                    std::vector<std::byte> bytes(mb.getSize());
-                    if (mb.getSize() > 0)
-                        std::memcpy(bytes.data(), mb.getData(), mb.getSize());
+                const auto type = obj->getProperty("type").toString();
 
-                    return juce::WebBrowserComponent::Resource{
-                        std::move(bytes),
-                        getMimeTypeForExtension(localFile.getFileExtension().fromFirstOccurrenceOf(".", false, false))
-                    };
+                if (type == "bandGain")
+                {
+                    audioProcessor.setEqBandGain(
+                        static_cast<int>(obj->getProperty("band")),
+                        static_cast<float>(obj->getProperty("gain")));
+                }
+                else if (type == "bandQ")
+                {
+                    audioProcessor.setEqBandQ(
+                        static_cast<int>(obj->getProperty("band")),
+                        static_cast<float>(obj->getProperty("q")));
+                }
+                else if (type == "bandMute")
+                {
+                    audioProcessor.setEqBandMute(
+                        static_cast<int>(obj->getProperty("band")),
+                        static_cast<bool>(obj->getProperty("muted")));
+                }
+                else if (type == "masterGain")
+                {
+                    audioProcessor.setFinalMaster(
+                        static_cast<float>(obj->getProperty("db")),
+                        static_cast<bool>(obj->getProperty("muted")));
+                }
+                else if (type == "routing")
+                {
+                    audioProcessor.applyAsioRoutingFromUi(
+                        obj->getProperty("input").toString(),
+                        obj->getProperty("output").toString(),
+                        obj->getProperty("channelMode").toString());
+                }
+                else if (type == "mic")
+                {
+                    audioProcessor.setMicChannelState(
+                        static_cast<int>(obj->getProperty("ch")),
+                        static_cast<bool>(obj->getProperty("active")),
+                        static_cast<float>(obj->getProperty("gainDb")),
+                        static_cast<bool>(obj->getProperty("pad")),
+                        static_cast<int>(obj->getProperty("monoMode")));
+                }
+                else if (type == "testTone")
+                {
+                    audioProcessor.setTestToneActive(static_cast<bool>(obj->getProperty("active")));
                 }
             }
+        })
+        .withResourceProvider(
+            [this](const juce::String& url) -> std::optional<juce::WebBrowserComponent::Resource>
+            {
+                auto clean = url.fromFirstOccurrenceOf("://", false, false)
+                                .fromFirstOccurrenceOf("/", false, false)
+                                .upToFirstOccurrenceOf("?", false, false);
 
-           #if CAWET_HAS_EMBEDDED_WEB
-            if (clean == "index.html")
-            {
-                return juce::WebBrowserComponent::Resource{
-                    toByteVector(CawetWebAssets::index_html, CawetWebAssets::index_htmlSize),
-                    "text/html; charset=utf-8"
-                };
-            }
-            if (clean == "app.js")
-            {
-                return juce::WebBrowserComponent::Resource{
-                    toByteVector(CawetWebAssets::app_js, CawetWebAssets::app_jsSize),
-                    "application/javascript; charset=utf-8"
-                };
-            }
-            if (clean == "logo bintoro.jpg" || clean == "logo%20bintoro.jpg")
-            {
-                return juce::WebBrowserComponent::Resource{
-                    toByteVector(CawetWebAssets::logo_bintoro_jpg, CawetWebAssets::logo_bintoro_jpgSize),
-                    "image/jpeg"
-                };
-            }
-           #endif
+                if (clean.isEmpty())
+                    clean = "index.html";
 
-            return std::nullopt;
-        });
+                clean = juce::URL::removeEscapeChars(clean);
+
+                auto localFile = getExecutableDirectory().getChildFile(clean);
+                if (localFile.existsAsFile())
+                {
+                    juce::MemoryBlock mb;
+                    if (localFile.loadFileAsData(mb))
+                    {
+                        std::vector<std::byte> bytes(mb.getSize());
+                        if (mb.getSize() > 0)
+                            std::memcpy(bytes.data(), mb.getData(), mb.getSize());
+
+                        return juce::WebBrowserComponent::Resource{
+                            std::move(bytes),
+                            getMimeTypeForExtension(localFile.getFileExtension().fromFirstOccurrenceOf(".", false, false))
+                        };
+                    }
+                }
+
+               #if CAWET_HAS_EMBEDDED_WEB
+                if (clean == "index.html")
+                {
+                    return juce::WebBrowserComponent::Resource{
+                        toByteVector(CawetWebAssets::index_html, CawetWebAssets::index_htmlSize),
+                        "text/html; charset=utf-8"
+                    };
+                }
+                if (clean == "app.js")
+                {
+                    return juce::WebBrowserComponent::Resource{
+                        toByteVector(CawetWebAssets::app_js, CawetWebAssets::app_jsSize),
+                        "application/javascript; charset=utf-8"
+                    };
+                }
+                if (clean == "logo bintoro.jpg" || clean == "logo%20bintoro.jpg")
+                {
+                    return juce::WebBrowserComponent::Resource{
+                        toByteVector(CawetWebAssets::logo_bintoro_jpg, CawetWebAssets::logo_bintoro_jpgSize),
+                        "image/jpeg"
+                    };
+                }
+                if (clean == "logo.png")
+                {
+                    return juce::WebBrowserComponent::Resource{
+                        toByteVector(CawetWebAssets::logo_png, CawetWebAssets::logo_pngSize),
+                        "image/png"
+                    };
+                }
+               #endif
+
+                return std::nullopt;
+            });
 
     webView = std::make_unique<juce::WebBrowserComponent>(options);
     webView->setBounds(getLocalBounds());
     addAndMakeVisible(*webView);
 #endif
 
-    startTimerHz(5);
+    startTimerHz(15);
 }
 
 GOMBESMixAudioProcessorEditor::~GOMBESMixAudioProcessorEditor()
@@ -139,12 +199,17 @@ void GOMBESMixAudioProcessorEditor::resized()
 void GOMBESMixAudioProcessorEditor::timerCallback()
 {
 #if JUCE_WEB_BROWSER
-    if (!initialPageLoaded && webView != nullptr)
+    if (webView == nullptr)
+        return;
+
+    if (!initialPageLoaded)
     {
         webView->goToURL(juce::WebBrowserComponent::getResourceProviderRoot());
         initialPageLoaded = true;
-        stopTimer();
+        return;
     }
+
+    webView->emitEventIfBrowserIsVisible("cawetTelemetry", audioProcessor.getUiTelemetry());
 #endif
 }
 
