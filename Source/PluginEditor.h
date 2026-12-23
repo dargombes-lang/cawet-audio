@@ -1,10 +1,11 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <memory>
 #include "PluginProcessor.h"
 
-class GOMBESMixAudioProcessorEditor : public juce::AudioProcessorEditor,
-                                      private juce::Timer
+class GOMBESMixAudioProcessorEditor final : public juce::AudioProcessorEditor,
+                                             private juce::Timer
 {
 public:
     explicit GOMBESMixAudioProcessorEditor(GOMBESMixAudioProcessor&);
@@ -15,6 +16,7 @@ public:
 
 private:
     void timerCallback() override;
+    void initWebView();
     juce::File getExecutableDirectory() const;
 
     GOMBESMixAudioProcessor& audioProcessor;
@@ -22,6 +24,7 @@ private:
 #if JUCE_WEB_BROWSER
     std::unique_ptr<juce::WebBrowserComponent> webView;
 #endif
+
     bool initialPageLoaded = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GOMBESMixAudioProcessorEditor)
