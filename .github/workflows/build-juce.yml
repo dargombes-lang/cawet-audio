@@ -23,9 +23,6 @@ jobs:
           ref: 8.0.4
           path: JUCE
 
-      - name: Setup MSVC & CMake
-        uses: microsoft/setup-msbuild@v2
-
       - name: Install WebView2 SDK
         shell: pwsh
         run: |
@@ -36,31 +33,21 @@ jobs:
           Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.2903.40" -OutFile "$PWD/webview2.zip"
           Expand-Archive -Path "$PWD/webview2.zip" -DestinationPath $wvDir -Force
 
-          $inc = Join-Path $wvDir "build/native/include"
-          if (-not (Test-Path (Join-Path $inc "WebView2.h"))) {
-            $found = Get-ChildItem -Path $wvDir -Recurse -Filter "WebView2.h" | Select-Object -First 1
-            if ($found) { $inc = $found.DirectoryName }
-          }
-
           $lib = Get-ChildItem -Path $wvDir -Recurse -Filter "WebView2LoaderStatic.lib" |
             Where-Object { $_.FullName -match "\\x64\\" } |
             Select-Object -First 1
 
-          Write-Host "WEBVIEW2_INCLUDE=$inc"
-          "WEBVIEW2_INCLUDE=$inc" | Out-File -FilePath $env:GITHUB_ENV -Append
-
           if ($lib) {
-            $pkgRoot = $wvDir
-            Write-Host "WEBVIEW2_PKG_ROOT=$pkgRoot"
+            Write-Host "WEBVIEW2_PKG_ROOT=$wvDir"
             Write-Host "WEBVIEW2_LIB=$($lib.FullName)"
-            "WEBVIEW2_PKG_ROOT=$pkgRoot" | Out-File -FilePath $env:GITHUB_ENV -Append
+            "WEBVIEW2_PKG_ROOT=$wvDir" | Out-File -FilePath $env:GITHUB_ENV -Append
             "HAS_WV2_LIB=1" | Out-File -FilePath $env:GITHUB_ENV -Append
           } else {
             Write-Warning "WebView2LoaderStatic.lib (x64) not found in extracted NuGet package."
             "HAS_WV2_LIB=0" | Out-File -FilePath $env:GITHUB_ENV -Append
           }
 
-      - name: Configure CMake (x64 + ASIO + WebView2)
+      - name: Configure CMake (x64 + WebView2)
         shell: pwsh
         run: |
           if (Test-Path "build") { Remove-Item -Recurse -Force "build" }
@@ -68,7 +55,8 @@ jobs:
           $cmakeArgs = @(
             "-B", "build",
             "-G", "Visual Studio 17 2022",
-            "-A", "x64"
+            "-A", "x64",
+            "-DCMAKE_BUILD_TYPE=Release"
           )
 
           if ($env:HAS_WV2_LIB -eq "1" -and (Test-Path $env:WEBVIEW2_PKG_ROOT)) {
@@ -90,22 +78,29 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist | Out-Null
 
           $artefactsDir = "build/GOMBESMixPRO_artefacts/Release"
+
           if (Test-Path "$artefactsDir/Standalone") {
-            Copy-Item -Path "$artefactsDir/Standalone/*.exe" -Destination dist -Force -ErrorAction SilentlyContinue
+            Copy-Item -Path "$artefactsDir/Standalone/*.exe" -Destination dist -Force
+          } else {
+            Write-Warning "Standalone output not found at $artefactsDir/Standalone"
           }
+
           if (Test-Path "$artefactsDir/VST3") {
-            Copy-Item -Path "$artefactsDir/VST3/*" -Destination dist -Recurse -Force -ErrorAction SilentlyContinue
+            Copy-Item -Path "$artefactsDir/VST3/*" -Destination dist -Recurse -Force
+          } else {
+            Write-Warning "VST3 output not found at $artefactsDir/VST3"
           }
-          Get-ChildItem -Path build -Recurse -Filter "*.exe" |
-            Where-Object { $_.FullName -notmatch "CMake|CompilerId" } |
-            Copy-Item -Destination dist -Force -ErrorAction SilentlyContinue
 
           foreach ($asset in @("index.html", "app.js", "logo bintoro.jpg", "logo.png")) {
-            if (Test-Path $asset) { Copy-Item -Path $asset -Destination dist -Force }
+            if (Test-Path $asset) {
+              Copy-Item -Path $asset -Destination dist -Force
+            }
           }
+
+          Get-ChildItem -Path dist -Recurse | Select-Object FullName
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: GOMBESMixPRO-VST3-and-Standalone
-          path: dist/**/*
+          path: dist/
