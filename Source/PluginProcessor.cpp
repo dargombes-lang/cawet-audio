@@ -36,6 +36,7 @@ void GOMBESMixAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlo
 {
     currentSampleRate = sampleRate;
     currentBlockSize = samplesPerBlock;
+    testTonePhase = 0.0;
 
     juce::dsp::ProcessSpec spec{ sampleRate, static_cast<juce::uint32>(samplesPerBlock), 2 };
     eqFilters.clear();
@@ -57,9 +58,10 @@ void GOMBESMixAudioProcessor::updateEqFilters()
     if (currentSampleRate <= 0.0 || eqFilters.size() != kNumEqBands)
         return;
 
+    const float maxFreq = static_cast<float>(currentSampleRate * 0.45);
     for (int i = 0; i < kNumEqBands; ++i)
     {
-        const float freq = juce::jlimit(16.0f, static_cast<float>(currentSampleRate * 0.45), kIsoFreqs[static_cast<size_t>(i)]);
+        const float freq = juce::jlimit(16.0f, maxFreq, kIsoFreqs[static_cast<size_t>(i)]);
         const float q    = juce::jlimit(0.5f, 12.0f, bandQs[i].load());
         const float gain = bandMutes[i].load() ? 0.0f : bandGainsDb[i].load();
         const float lin  = juce::Decibels::decibelsToGain(gain, -60.0f);
@@ -85,6 +87,20 @@ void GOMBESMixAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     stereoBus.copyFrom(0, 0, buffer, inBase, 0, numSamples);
     stereoBus.copyFrom(1, 0, buffer, juce::jlimit(0, totalCh - 1, inBase + 1), 0, numSamples);
 
+    if (testToneEnabled.load() && currentSampleRate > 0.0)
+    {
+        const double inc = juce::MathConstants<double>::twoPi * 1000.0 / currentSampleRate;
+        for (int s = 0; s < numSamples; ++s)
+        {
+            const float tone = static_cast<float>(std::sin(testTonePhase)) * 0.08f;
+            stereoBus.addSample(0, s, tone);
+            stereoBus.addSample(1, s, tone);
+            testTonePhase += inc;
+            if (testTonePhase >= juce::MathConstants<double>::twoPi)
+                testTonePhase -= juce::MathConstants<double>::twoPi;
+        }
+    }
+
     const float inRms = 0.5f * (stereoBus.getRMSLevel(0, 0, numSamples) + stereoBus.getRMSLevel(1, 0, numSamples));
     lastInRmsDb.store(juce::Decibels::gainToDecibels(inRms, -100.0f));
 
@@ -93,9 +109,12 @@ void GOMBESMixAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     for (auto* filter : eqFilters)
         filter->process(ctx);
 
-    const float masterGain = finalMasterMuted.load() ? 0.0f : juce::Decibels::decibelsToGain(finalMasterDb.load(), -60.0f);
-    const int mode = channelModeId.load();
+    const bool isPolLeft = finalMasterDb.load() <= -59.5f;
+    const float masterGain = (finalMasterMuted.load() || isPolLeft)
+        ? 0.0f
+        : juce::Decibels::decibelsToGain(finalMasterDb.load(), -60.0f);
 
+    const int mode = channelModeId.load();
     if (mode == 1) // Mono Sum
     {
         for (int s = 0; s < numSamples; ++s)
@@ -158,18 +177,23 @@ void GOMBESMixAudioProcessor::setFinalMaster(float db, bool muted)
     finalMasterMuted.store(muted);
 }
 
+void GOMBESMixAudioProcessor::setTestToneActive(bool active)
+{
+    testToneEnabled.store(active);
+}
+
 void GOMBESMixAudioProcessor::applyAsioRoutingFromUi(const juce::String& inputId, const juce::String& outputId, const juce::String& channelMode)
 {
-    if (outputId.containsIgnoreCase("11/12"))      activeOutputPair.store(5);
-    else if (outputId.containsIgnoreCase("9/10")) activeOutputPair.store(4);
-    else if (outputId.containsIgnoreCase("7/8"))  activeOutputPair.store(3);
-    else if (outputId.containsIgnoreCase("5/6"))  activeOutputPair.store(2);
-    else if (outputId.containsIgnoreCase("3/4"))  activeOutputPair.store(1);
-    else                                          activeOutputPair.store(0);
+    if (outputId.containsIgnoreCase("11/12") || outputId.containsIgnoreCase("11-12"))      activeOutputPair.store(5);
+    else if (outputId.containsIgnoreCase("9/10") || outputId.containsIgnoreCase("9-10"))  activeOutputPair.store(4);
+    else if (outputId.containsIgnoreCase("7/8") || outputId.containsIgnoreCase("7-8"))    activeOutputPair.store(3);
+    else if (outputId.containsIgnoreCase("5/6") || outputId.containsIgnoreCase("5-6"))    activeOutputPair.store(2);
+    else if (outputId.containsIgnoreCase("3/4") || outputId.containsIgnoreCase("3-4"))    activeOutputPair.store(1);
+    else                                                                                  activeOutputPair.store(0);
 
-    if (inputId.containsIgnoreCase("3/4"))      activeInputPair.store(1);
-    else if (inputId.containsIgnoreCase("5/6")) activeInputPair.store(2);
-    else                                        activeInputPair.store(0);
+    if (inputId.containsIgnoreCase("3/4") || inputId.containsIgnoreCase("3-4"))           activeInputPair.store(1);
+    else if (inputId.containsIgnoreCase("5/6") || inputId.containsIgnoreCase("5-6"))      activeInputPair.store(2);
+    else                                                                                  activeInputPair.store(0);
 
     if (channelMode == "mono")        channelModeId.store(1);
     else if (channelMode == "left")   channelModeId.store(2);
@@ -196,6 +220,12 @@ void GOMBESMixAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
     juce::ValueTree state("GOMBESMixState");
     state.setProperty("masterDb", finalMasterDb.load(), nullptr);
     state.setProperty("masterMuted", finalMasterMuted.load(), nullptr);
+    for (int i = 0; i < kNumEqBands; ++i)
+    {
+        state.setProperty("g" + juce::String(i), bandGainsDb[i].load(), nullptr);
+        state.setProperty("q" + juce::String(i), bandQs[i].load(), nullptr);
+        state.setProperty("m" + juce::String(i), bandMutes[i].load(), nullptr);
+    }
     juce::MemoryOutputStream stream(destData, false);
     state.writeToStream(stream);
 }
@@ -207,6 +237,12 @@ void GOMBESMixAudioProcessor::setStateInformation(const void* data, int sizeInBy
     {
         finalMasterDb.store(static_cast<float>(state.getProperty("masterDb", 0.0)));
         finalMasterMuted.store(static_cast<bool>(state.getProperty("masterMuted", false)));
+        for (int i = 0; i < kNumEqBands; ++i)
+        {
+            bandGainsDb[i].store(static_cast<float>(state.getProperty("g" + juce::String(i), 0.0)));
+            bandQs[i].store(static_cast<float>(state.getProperty("q" + juce::String(i), 4.32)));
+            bandMutes[i].store(static_cast<bool>(state.getProperty("m" + juce::String(i), false)));
+        }
     }
 }
 
